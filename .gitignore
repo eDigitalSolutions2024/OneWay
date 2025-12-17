@@ -1,0 +1,64 @@
+# =========================
+# Node / PNPM / NPM
+# =========================
+node_modules/
+.pnpm-store/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# =========================
+# Environment / Secrets
+# =========================
+.env
+.env.local
+.env.production
+.env.development
+
+# =========================
+# Builds
+# =========================
+dist/
+build/
+.out/
+
+# =========================
+# MongoDB Backups / Scripts
+# =========================
+backup/
+backup_mongo.bat
+restore_mongo.bat
+*.archive
+*.bson
+
+# =========================
+# Local scripts
+# =========================
+run_londoncafe.bat
+
+# =========================
+# PDFs & documentos locales
+# =========================
+*.pdf
+
+# =========================
+# Imágenes personales / temporales
+# (deja fuera capturas WhatsApp)
+# =========================
+Imagen de WhatsApp*.jpg
+Imagen*.jpg
+
+# =========================
+# OS / Editor
+# =========================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# =========================
+# Logs
+# =========================
+logs/
+*.log

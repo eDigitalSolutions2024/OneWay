@@ -1,0 +1,1932 @@
+[{
+  "_id": {
+    "$oid": "68b8dd2584ff85ff1e67bba5"
+  },
+  "name": "Capuccino",
+  "category": "General",
+  "price": 90,
+  "stock": 10,
+  "minStock": 10,
+  "maxStock": 30,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:28:21.280Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:28:21.280Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8dd5684ff85ff1e67bbaf"
+  },
+  "name": "Espresso Doble (Caliente)",
+  "category": "Bebidas",
+  "price": 60,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:29:10.264Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:29:10.264Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ddcc84ff85ff1e67bbbf"
+  },
+  "name": "Americano",
+  "category": "General",
+  "price": 70,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:31:08.798Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:31:08.798Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8de5684ff85ff1e67bbca"
+  },
+  "name": "Capuchino (Frio)",
+  "category": "Bebidas",
+  "price": 90,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:33:26.245Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:33:26.245Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ded284ff85ff1e67bbd1"
+  },
+  "name": "Latte (caliente)",
+  "category": "Bebidas",
+  "price": 90,
+  "stock": 10,
+  "minStock": 25,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:35:30.463Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:35:30.463Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8df0684ff85ff1e67bbd4"
+  },
+  "name": "Latte (frio)",
+  "category": "Bebidas",
+  "price": 95,
+  "stock": 10,
+  "minStock": 25,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:36:22.107Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:36:22.107Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8df2b84ff85ff1e67bbd7"
+  },
+  "name": "Latte (frappe)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:36:59.400Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:36:59.400Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8df5884ff85ff1e67bbda"
+  },
+  "name": "Capuchino",
+  "category": "Bebidas",
+  "price": 95,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:37:44.293Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:37:44.293Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8df8884ff85ff1e67bbdd"
+  },
+  "name": "Latte con esencia (Caliente)",
+  "category": "Bebidas",
+  "price": 99,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:38:32.539Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:38:32.539Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8dfcc84ff85ff1e67bbe0"
+  },
+  "name": "Latte con esencia (frio)",
+  "category": "Bebidas",
+  "price": 110,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:39:40.243Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:39:40.243Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8dff184ff85ff1e67bbe3"
+  },
+  "name": "Latte con esencia (frappe)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:40:17.289Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:40:17.289Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e00884ff85ff1e67bbe6"
+  },
+  "name": "Mocha",
+  "category": "Bebidas",
+  "price": 99,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:40:40.171Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:40:40.171Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e37c84ff85ff1e67bbe9"
+  },
+  "name": "Mocha (FRIO)",
+  "category": "Bebidas",
+  "price": 85,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:55:24.275Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:55:24.275Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e3bb84ff85ff1e67bbec"
+  },
+  "name": "Mocha (FRAPPE)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 10,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:56:27.999Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:56:27.999Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e3eb84ff85ff1e67bbef"
+  },
+  "name": "Machiato (caliente)",
+  "category": "Bebidas",
+  "price": 99,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:57:15.072Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:57:15.072Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e41084ff85ff1e67bbf2"
+  },
+  "name": "Machiato (FRIO)",
+  "category": "Bebidas",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T00:57:52.804Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T00:57:52.804Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e54684ff85ff1e67bbf5"
+  },
+  "name": "Machiato (FRAPE)",
+  "category": "General",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:03:02.896Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:03:02.896Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e5c184ff85ff1e67bbf8"
+  },
+  "name": "Caramelo machiato (Caliente)",
+  "category": "General",
+  "price": 100,
+  "stock": 10,
+  "minStock": 10,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:05:05.894Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:05:05.894Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e60184ff85ff1e67bbfb"
+  },
+  "name": "Caramelo machiato (Frio)",
+  "category": "General",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:06:09.414Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:06:09.414Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e63984ff85ff1e67bbfe"
+  },
+  "name": "Caramelo machiato (Frappe)",
+  "category": "General",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:07:05.933Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:07:05.933Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e6cf84ff85ff1e67bc01"
+  },
+  "name": "Leche (Caliente)",
+  "category": "General",
+  "price": 50,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:09:35.569Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:09:35.569Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e71984ff85ff1e67bc04"
+  },
+  "name": "Leche (Frio)",
+  "category": "General",
+  "price": 55,
+  "stock": 10,
+  "minStock": 10,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:10:49.731Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:10:49.731Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e7a584ff85ff1e67bc07"
+  },
+  "name": "Chocolate (Caliente)",
+  "category": "Bebidas",
+  "price": 50,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:13:09.003Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:13:09.003Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e81984ff85ff1e67bc0a"
+  },
+  "name": "Chocolate (Frio)",
+  "category": "Bebidas",
+  "price": 79,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:15:05.439Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:15:05.439Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e86f84ff85ff1e67bc15"
+  },
+  "name": "Chocolate (Frappe)",
+  "category": "Bebidas",
+  "price": 92,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:16:31.871Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:16:31.871Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e90c84ff85ff1e67bc3b"
+  },
+  "name": "Matcha Latte (Caliente)",
+  "category": "Bebidas",
+  "price": 85,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:19:08.579Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:19:08.579Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e96a84ff85ff1e67bc46"
+  },
+  "name": "Matcha Latte (Frio)",
+  "category": "Bebidas",
+  "price": 95,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:20:42.236Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:20:42.236Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e99184ff85ff1e67bc4b"
+  },
+  "name": "Matcha Latte (Frappe)",
+  "category": "Bebidas",
+  "price": 115,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:21:21.532Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:21:21.532Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8e9d984ff85ff1e67bc56"
+  },
+  "name": "Chai Latte (Caliente)",
+  "category": "Bebidas",
+  "price": 85,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:22:33.798Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:22:33.798Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ea3784ff85ff1e67bc59"
+  },
+  "name": "Chai Latte (Frappe)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:24:07.513Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:24:07.513Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ea7f84ff85ff1e67bc5c"
+  },
+  "name": "Taro (Caliente)",
+  "category": "Bebidas",
+  "price": 100,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:25:19.349Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:25:19.349Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8eba284ff85ff1e67bc5f"
+  },
+  "name": "Taro (Frio)",
+  "category": "Bebidas",
+  "price": 115,
+  "stock": 10,
+  "minStock": 10,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:30:10.355Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:30:10.355Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ec1b84ff85ff1e67bc62"
+  },
+  "name": "Taro (Frappe)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:32:11.112Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:32:11.112Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8eca984ff85ff1e67bc6e"
+  },
+  "name": "Malteada(Fresa)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:34:33.952Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:34:33.952Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ecf484ff85ff1e67bc71"
+  },
+  "name": "Smothies (mango tajin)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:35:48.438Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:35:48.438Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ed9084ff85ff1e67bca7"
+  },
+  "name": "Verde",
+  "category": "Bebidas",
+  "price": 40,
+  "stock": 20,
+  "minStock": 0,
+  "maxStock": 0,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:38:24.481Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:38:24.481Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ee1a84ff85ff1e67bcaa"
+  },
+  "name": "Te verde (caliente)",
+  "category": "Bebidas",
+  "price": 40,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:40:42.098Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:40:42.098Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ee3a84ff85ff1e67bcad"
+  },
+  "name": "Te verde (frio)",
+  "category": "Bebidas",
+  "price": 50,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:41:14.982Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:41:14.982Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ee7a84ff85ff1e67bcb0"
+  },
+  "name": "Te jengibre (Caliente)",
+  "category": "Bebidas",
+  "price": 40,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:42:18.065Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:42:18.065Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8eeb084ff85ff1e67bcb3"
+  },
+  "name": "Te jengibre (Frio)",
+  "category": "Bebidas",
+  "price": 50,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:43:12.912Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:43:12.912Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ef0d84ff85ff1e67bccc"
+  },
+  "name": "Te Naranjada canela (Caliente)",
+  "category": "Bebidas",
+  "price": 40,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:44:45.468Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:44:45.468Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ef3c84ff85ff1e67bccf"
+  },
+  "name": "smoothies (pepino limon)",
+  "category": "Bebidas",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:45:32.845Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:45:32.845Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ef8c84ff85ff1e67bcf5"
+  },
+  "name": "Comida/cena Baguette de arrachera",
+  "category": "Comidas",
+  "price": 185,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:46:52.208Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:46:52.208Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f01584ff85ff1e67bd24"
+  },
+  "name": "Te Naranjada canela (frio)",
+  "category": "Bebidas",
+  "price": 95,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:49:09.032Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:49:09.032Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f04284ff85ff1e67bd27"
+  },
+  "name": "Te Manzanilla lavanda",
+  "category": "Bebidas",
+  "price": 50,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:49:54.534Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:49:54.534Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f07684ff85ff1e67bd2a"
+  },
+  "name": "Smoothie (piña colada)",
+  "category": "Bebidas",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:50:46.241Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:50:46.241Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f0b984ff85ff1e67bd2f"
+  },
+  "name": "Comida//Cena (Baguette de pollo)",
+  "category": "Comidas",
+  "price": 170,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:51:53.757Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:51:53.757Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f1a584ff85ff1e67bd66"
+  },
+  "name": "Te manzanilla lavanda (Caliente)",
+  "category": "Bebidas",
+  "price": 40,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:55:49.721Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:55:49.721Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f1db84ff85ff1e67bd69"
+  },
+  "name": "Te manzanilla (Frio)",
+  "category": "Bebidas",
+  "price": 50,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 20,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:56:43.331Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:56:43.331Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f21e84ff85ff1e67bd6f"
+  },
+  "name": "Te rutos rojos (Tisana caliente)",
+  "category": "Bebidas",
+  "price": 60,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:57:50.396Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:57:50.396Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f24784ff85ff1e67bd72"
+  },
+  "name": "rutos rojos (Tisana frio)",
+  "category": "Bebidas",
+  "price": 65,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:58:31.084Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:58:31.084Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f26b84ff85ff1e67bd75"
+  },
+  "name": "Malteada (vainilla)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T01:59:07.401Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T01:59:07.401Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f2a884ff85ff1e67bd94"
+  },
+  "name": "Negros con frutos (Caliente)",
+  "category": "Bebidas",
+  "price": 60,
+  "stock": 20,
+  "minStock": 0,
+  "maxStock": 0,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:00:08.002Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:00:08.002Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f2de84ff85ff1e67bda8"
+  },
+  "name": "Negros con frutos (frio)",
+  "category": "Bebidas",
+  "price": 65,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:01:02.168Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:01:02.168Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f38584ff85ff1e67bdb0"
+  },
+  "name": "Malteada (Chocolate)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:03:49.564Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:03:49.564Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f3af84ff85ff1e67bdb3"
+  },
+  "name": "Malteada ( Frutos)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 0,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:04:31.928Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:04:31.928Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f48784ff85ff1e67bdba"
+  },
+  "name": "Smoothie (Frutos rojos)",
+  "category": "Bebidas",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:08:07.374Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:08:07.374Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f53184ff85ff1e67bdda"
+  },
+  "name": "Smoothies (Tisana de Frutos rojos)",
+  "category": "Bebidas",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:10:57.334Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:10:57.334Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f57884ff85ff1e67bde2"
+  },
+  "name": "otros (naranja)",
+  "category": "Bebidas",
+  "price": 60,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:12:08.194Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:12:08.194Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f5a484ff85ff1e67bde5"
+  },
+  "name": "otros (Limonada natural)",
+  "category": "Bebidas",
+  "price": 60,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:12:52.112Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:12:52.112Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f67c84ff85ff1e67bdf5"
+  },
+  "name": "otros(Limonada mineral)",
+  "category": "Bebidas",
+  "price": 75,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:16:28.221Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:16:28.221Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f6ab84ff85ff1e67bdfe"
+  },
+  "name": "otros (soda)",
+  "category": "Bebidas",
+  "price": 30,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:17:15.663Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:17:15.663Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f6de84ff85ff1e67be01"
+  },
+  "name": "otros  (agua embotellada )",
+  "category": "Bebidas",
+  "price": 10,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:18:06.865Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:18:06.865Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f8d084ff85ff1e67be40"
+  },
+  "name": "desayuno (chilaquiles rojos)",
+  "category": "Desayunos",
+  "price": 145,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:26:24.026Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:26:24.026Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f91384ff85ff1e67be57"
+  },
+  "name": "Chilaquiles verdes",
+  "category": "Desayunos",
+  "price": 145,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:27:31.285Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:27:31.285Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f96084ff85ff1e67be5a"
+  },
+  "name": "Baguette clasico",
+  "category": "Comidas",
+  "price": 150,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:28:48.200Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:28:48.200Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8f98b84ff85ff1e67be62"
+  },
+  "name": "Baguette de carnes frias",
+  "category": "Comidas",
+  "price": 160,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:29:31.380Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:29:31.380Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fa0f84ff85ff1e67be87"
+  },
+  "name": "molletes",
+  "category": "Comidas",
+  "price": 125,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:31:43.490Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:31:43.490Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fb2884ff85ff1e67beb6"
+  },
+  "name": "Saludable(ensalada de frutos rojos)",
+  "category": "Comidas",
+  "price": 175,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 20,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:36:24.396Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:36:24.396Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fb6c84ff85ff1e67bebb"
+  },
+  "name": "Saludable (Ensalada con manzana)",
+  "category": "Comidas",
+  "price": 180,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:37:32.569Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:37:32.569Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fbd184ff85ff1e67bec1"
+  },
+  "name": "Crepas saldas (hawaiana)",
+  "category": "Postres",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:39:13.221Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:39:13.221Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fc0384ff85ff1e67bec9"
+  },
+  "name": "crepas saldas (Queso Philadelphia y jamon)",
+  "category": "Postres",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:40:03.204Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:40:03.204Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fc5b84ff85ff1e67becc"
+  },
+  "name": "crepa dulce (lechera)",
+  "category": "Postres",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:41:31.198Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:41:31.198Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fcf784ff85ff1e67bf00"
+  },
+  "name": "toppings (platano)",
+  "category": "General",
+  "price": 15,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:44:07.493Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:44:07.493Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fd3184ff85ff1e67bf06"
+  },
+  "name": "toppings (fresa)",
+  "category": "General",
+  "price": 15,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:45:05.440Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:45:05.440Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fd5f84ff85ff1e67bf09"
+  },
+  "name": "toppings(durazno)",
+  "category": "General",
+  "price": 15,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:45:51.408Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:45:51.408Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fd8b84ff85ff1e67bf1f"
+  },
+  "name": "concha rellena",
+  "category": "Postres",
+  "price": 100,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:46:35.418Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:46:35.418Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fdf184ff85ff1e67bf47"
+  },
+  "name": "crepa dulce (nutella)",
+  "category": "Postres",
+  "price": 115,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:48:17.522Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:48:17.522Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fe8184ff85ff1e67bf78"
+  },
+  "name": "crepa salada (Champiños y queso)",
+  "category": "Postres",
+  "price": 100,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:50:41.111Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:50:41.111Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8fec584ff85ff1e67bf85"
+  },
+  "name": "crepa saludable (tocino)",
+  "category": "Postres",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:51:49.351Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:51:49.351Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b8ff0284ff85ff1e67bf8b"
+  },
+  "name": "crepa saludable (peperoni)",
+  "category": "Postres",
+  "price": 100,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:52:50.629Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:52:50.629Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b9002a84ff85ff1e67bfe4"
+  },
+  "name": "Frapuccino",
+  "category": "Bebidas",
+  "price": 115,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T02:57:46.523Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T02:57:46.523Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b9017a84ff85ff1e67c035"
+  },
+  "name": "concha chica",
+  "category": "Postres",
+  "price": 50,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:03:22.399Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:03:22.399Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b902e884ff85ff1e67c06b"
+  },
+  "name": "crepa dulce (crema de cacahuate)",
+  "category": "Postres",
+  "price": 110,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:09:28.470Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:09:28.470Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b9037884ff85ff1e67c079"
+  },
+  "name": "crepa dulce (mermeladas de frutos rojos)",
+  "category": "Postres",
+  "price": 115,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:11:52.232Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:11:52.232Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b903b584ff85ff1e67c07c"
+  },
+  "name": "crepa dulce (cajeta)",
+  "category": "Postres",
+  "price": 100,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:12:53.594Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:12:53.594Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b9053784ff85ff1e67c09b"
+  },
+  "name": "Roles de canela (Queso crema batido con un topping a elejir)",
+  "category": "Postres",
+  "price": 100,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:19:19.659Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:19:19.659Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b9058a84ff85ff1e67c0b0"
+  },
+  "name": "soda chica",
+  "category": "Bebidas",
+  "price": 20,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 20,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:20:42.831Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:20:42.831Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b9065184ff85ff1e67c109"
+  },
+  "name": "Galleta gourmet",
+  "category": "Postres",
+  "price": 70,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:24:01.299Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:24:01.299Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b906b784ff85ff1e67c10c"
+  },
+  "name": "Churros (4 piezas)",
+  "category": "Postres",
+  "price": 80,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 20,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:25:43.937Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:25:43.937Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b906d384ff85ff1e67c10f"
+  },
+  "name": "Concha tradicional",
+  "category": "Postres",
+  "price": 45,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:26:11.670Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:26:11.670Z"
+  },
+  "__v": 0
+},
+{
+  "_id": {
+    "$oid": "68b9071f84ff85ff1e67c112"
+  },
+  "name": "Roles tradicionales",
+  "category": "Postres",
+  "price": 50,
+  "stock": 20,
+  "minStock": 20,
+  "maxStock": 100,
+  "recipe": [],
+  "printerGroup": "COCINA",
+  "modifiers": [],
+  "createdAt": {
+    "$date": "2025-09-04T03:27:27.537Z"
+  },
+  "updatedAt": {
+    "$date": "2025-09-04T03:27:27.537Z"
+  },
+  "__v": 0
+}]

@@ -1,0 +1,1531 @@
+// apps/web/src/ui/App.tsx
+  
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CreditCard, Wallet, Banknote, Lock, Trash2 } from "lucide-react";
+import { MesasPage, CortePage } from "../pages";
+import Header from "./Header";
+import InventoryPage from "./InventoryPage";
+import { qzOpenDrawerAuto } from "../utils/qz";
+import ReportesTab from "./ReportesTab";
+
+const API = import.meta.env.VITE_API_URL || "http://localhost:4000";
+
+/* ---------- Tipos ---------- */
+type Table = { _id: string; name: string; status: string; currentOrderId?: string };
+type Order = {
+  _id: string;
+  tableId: string;
+  status: "open" | "sent_to_kitchen" | "paid";
+  items: any[];
+  totals?: {
+    subtotal: number;
+    tax: number;
+    tip: number;
+    grandTotal: number;
+    // Compatibilidad por si ya guardas descuento en backend
+    discountAmount?: number;
+    discountRate?: number;
+    discountKind?: "employee" | string;
+    discountName?: string;
+  };
+  tipRate?: number;
+  customerName?: string;
+  serviceType?: "dine-in" | "takeaway";
+};
+type Line = {
+  _id?: string;
+  productId?: string;
+  name: string;
+  unitPrice: number;
+  qty: number;
+  modifiersApplied?: { name?: string; priceDelta?: number }[];
+  notes?: string;
+  /** Sólo UI: mostrar/ocultar editor de nota */
+  _showNotes?: boolean;
+};
+type PayMethod = "Efectivo" | "Tarjeta" | "Transferencia" | "Mixto";
+type Tab = "mesas" | "orden" | "cobro" | "inventario" | "clientes" | "corte" | "reportes";
+
+/* ---------- Pantalla cliente ---------- */
+const DISPLAY_KEY = "customer_display_state";
+const money = (n: number) =>
+  (n || 0).toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+
+/* =========================================================================
+   PANTALLA DEL CLIENTE (http://localhost:5173/dashboard_cliente)
+   ========================================================================= */
+function CustomerDisplay() {
+  type DisplayState = {
+    ts: number;
+    tableName?: string;
+    items: { name: string; qty: number; unitPrice: number; total: number }[];
+    totals: { subtotal: number; tax: number; tip: number; grandTotal: number };
+    customerName?: string;
+  } | null;
+
+  const [state, setState] = useState<DisplayState>(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DISPLAY_KEY);
+      if (raw) setState(JSON.parse(raw));
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === DISPLAY_KEY && e.newValue) {
+        try {
+          setState(JSON.parse(e.newValue));
+        } catch {}
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-[900px] p-6">
+      <div className="mb-4 text-3xl font-bold">Tu pedido</div>
+
+      {!state || !state.items?.length ? (
+        <div className="rounded-2xl border bg-white p-6 text-center text-gray-500">
+          Esperando pedido…
+        </div>
+      ) : (
+        <div className="rounded-2xl border bg-white p-6 shadow">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="text-xl font-semibold">
+              {state.tableName || "Pedido"}
+            </div>
+            <div className="text-sm text-gray-500">
+              Última actualización: {new Date(state.ts).toLocaleTimeString()}
+            </div>
+          </div>
+
+          {state.customerName && (
+            <div className="mb-3 text-base">
+              Cliente: <span className="font-semibold">{state.customerName}</span>
+            </div>
+          )}
+
+          <div className="divide-y">
+            {state.items.map((it, i) => (
+              <div key={i} className="flex items-center justify-between py-3">
+                <div className="flex items-center gap-3">
+                  <span className="w-10 text-center text-lg">{it.qty}×</span>
+                  <span className="text-lg">{it.name}</span>
+                </div>
+                <div className="text-lg font-semibold">{money(it.total)}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4 grid gap-y-1 text-lg">
+            <div className="mt-1 flex justify-between text-2xl font-bold">
+              <span>Total</span>
+              <span>{money(state.totals.subtotal)}</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* =========================================================================
+   APP DEL POS
+   ========================================================================= */
+function StaffApp() {
+  const [tab, setTab] = useState<Tab>("mesas");
+  const [currentTable, setCurrentTable] = useState<Table | undefined>();
+  const [menu, setMenu] = useState<any[]>([]);
+  // 🔎 Búsqueda rápida
+  const [query, setQuery] = useState("");
+  const [catFilter, setCatFilter] = useState<
+    "Todas" | "Comidas" | "Desayunos" | "Bebidas" | "Postres" | "General"
+  >("Todas");
+  
+// dentro de StaffApp()
+const searchRef = useRef<HTMLInputElement>(null);
+function resetQuickSearch() {
+  setQuery("");
+  setCatFilter("Todas");          // quítalo si NO quieres resetear la categoría
+  // opcional: mantener foco para seguir buscando rápido:
+  requestAnimationFrame(() => searchRef.current?.focus());
+}
+
+  // 🔒 enviados a cocina (bloqueados)
+  const [lockedItems, setLockedItems] = useState<Line[]>([]);
+  // 📝 nuevos (editables)
+  const [draftItems, setDraftItems] = useState<Line[]>([]);
+
+  // Propina
+  const [tipRate, setTipRate] = useState(0.1);
+  const tipOpts = [0.1, 0.15, 0.2];
+
+  // Cobro
+  const [openOrders, setOpenOrders] = useState<Order[]>([]);
+  const [payMethod, setPayMethod] = useState<PayMethod>("Efectivo");
+  const [payTotals, setPayTotals] = useState<{ subtotal: number; tax: number }>({
+    subtotal: 0,
+    tax: 0,
+  });
+
+  // 🔻 Descuento de empleado (solo afecta subtotal; propina aparte)
+  const [discountKind, setDiscountKind] = useState<"none" | "emp10"| "emp20" | "emp25">("none");
+  const [discountRate, setDiscountRate] = useState<number>(0);
+  const [employeeName, setEmployeeName] = useState<string>("");
+
+  // Efectivo / tarjeta / transferencia
+  const [cashGiven, setCashGiven] = useState<number | "">("");
+  const [cardBank, setCardBank] = useState("");
+  const [cardType, setCardType] = useState<"Débito" | "Crédito" | "">("");
+  const [txPayer, setTxPayer] = useState("");
+  const [txBank, setTxBank] = useState("");
+  const [txAmount, setTxAmount] = useState<number | "">("");
+  const [txRef, setTxRef] = useState("");
+  // 💳+💵 Mixto (efectivo + tarjeta)
+  const [cardAmount, setCardAmount] = useState<number | "">("");
+
+
+  // anular (admin)
+  const [voidIdx, setVoidIdx] = useState<number | null>(null);
+  const [voidPass, setVoidPass] = useState("");
+  const [voidError, setVoidError] = useState<string | null>(null);
+  const [voidLoading, setVoidLoading] = useState(false);
+
+  /* ---------- TAKEAWAY: nombre del cliente ---------- */
+  const [customerName, setCustomerName] = useState("");
+  const isTakeaway = /llevar/i.test(currentTable?.name || "");
+
+  /* -------- utils -------- */
+  const normalize = (s: string) =>
+    s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").trim();
+
+  function lineTotal(it: Line) {
+    const mods = (it.modifiersApplied || []).reduce((x, m) => x + (m.priceDelta || 0), 0);
+    return ((it.unitPrice ?? 0) + mods) * it.qty;
+  }
+  function normalizeCategory(raw?: string) {
+    const v = (raw || "").toLowerCase().trim();
+    if (["desayuno", "desayunos", "breakfast"].includes(v)) return "Desayunos";
+    if (["comida", "comidas", "lunch", "almuerzo", "cena", "dinner"].includes(v)) return "Comidas";
+    if (["bebida", "bebidas", "drinks"].includes(v)) return "Bebidas";
+    if (["postre", "postres", "dessert", "desserts"].includes(v)) return "Postres";
+    return "General";
+  }
+  function getCategoryOrderForNow(d = new Date()) {
+    const h = d.getHours();
+    const first = h < 12 ? "Desayunos" : "Comidas";
+    const tail = ["Bebidas", "Postres", "General"];
+    const restFirst = first === "Desayunos" ? "Comidas" : "Desayunos";
+    return [first, restFirst, ...tail] as const;
+  }
+
+  /* -------- API -------- */
+  async function fetchMenu() {
+    const r = await fetch(`${API}/menu`);
+    if (!r.ok) throw new Error(`Error /menu: ${r.status}`);
+    return r.json();
+  }
+  async function purgeGhost() {
+    if (!window.confirm("¿Seguro que deseas limpiar las mesas fantasma ($0.00)?")) return;
+    try {
+      const res = await fetch(`${API}/cleanup/ghost-tables`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: "Nahomiliam2013" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Error al limpiar");
+      alert(`Listo ✅ Mesas liberadas: ${data.tablesReleased}`);
+      window.location.reload();
+    } catch (e: any) {
+      alert("Error: " + e.message);
+    }
+  }
+  async function previewOpen() {
+    const res = await fetch(`${API}/cleanup/open-orders`);
+    const list = await res.json();
+    console.table(list);
+    alert(
+      `Abiertas: ${list.length}\n` +
+        list.map((o: any) => `${o.tableName || o.tableId} • $${o.totals.subtotal} • items: ${o.itemsCount}`).join("\n")
+    );
+  }
+
+  async function forceVoidOpen() {
+    const password = window.prompt("Ingresa la contraseña de administrador para anular órdenes:");
+    if (!password) return;
+    if (
+      !window.confirm(
+        "⚠️ Esto anulará TODAS las órdenes abiertas y liberará mesas.\n\n¿Seguro que quieres continuar?"
+      )
+    )
+      return;
+
+    try {
+      const res = await fetch(`${API}/cleanup/void-open`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Error");
+      alert(`Listo ✅ Órdenes anuladas: ${data.affected}\nMesas liberadas: ${data.released}`);
+      window.location.reload();
+    } catch (e: any) {
+      alert("Error: " + e.message);
+    }
+  }
+
+  async function fetchOrder(id: string): Promise<Order> {
+    const r = await fetch(`${API}/orders/${id}`);
+    if (!r.ok) throw new Error(`Error /orders/${id}: ${r.status}`);
+    return r.json();
+  }
+  async function fetchOpenOrders(): Promise<Order[]> {
+    const r = await fetch(`${API}/orders?status=open`);
+    if (!r.ok) throw new Error(`Error /orders?status=open: ${r.status}`);
+    return r.json();
+  }
+  async function refreshOpenOrders() {
+    try {
+      const list = await fetchOpenOrders();
+      setOpenOrders(list);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  /* -------- Abrir cajón (manual desde Corte) -------- */
+  async function openCashDrawer() {
+    try {
+      const ok = await qzOpenDrawerAuto();
+      if (ok) {
+        alert("Cajón abierto (QZ). 👍");
+        return;
+      }
+      console.warn("[QZ] Ningún hex funcionó; usando fallback…");
+    } catch (e: any) {
+      console.warn("[QZ] no disponible:", e?.message || e);
+    }
+    try {
+      const r = await fetch(`${API}/devices/cashdrawer/open`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source: "cobro", reason: "manual-fallback" }),
+      });
+      const data = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(data?.error || "No se pudo abrir por fallback.");
+    } catch (e: any) {
+      alert(`No se pudo abrir el cajón.\n${e?.message || "Error desconocido"}`);
+    }
+  }
+
+  /* -------- efectos -------- */
+  useEffect(() => {
+    fetchMenu().then(setMenu).catch((e) => console.error("Error al cargar menú:", e));
+    refreshOpenOrders();
+    const refresh = () => {
+      fetchMenu().then(setMenu).catch((e) => console.error("Error refrescando menú:", e));
+    };
+    window.addEventListener("menu:refresh" as any, refresh);
+    return () => window.removeEventListener("menu:refresh" as any, refresh);
+  }, []);
+
+  /* Reset nombre cliente al cambiar de mesa */
+  useEffect(() => {
+    if (!isTakeaway) setCustomerName("");
+  }, [currentTable?._id, isTakeaway]);
+    useEffect(() => {
+        if (tab !== "orden") {
+          resetQuickSearch();
+        }
+      }, [tab]);
+
+  /* -------- derivados para el menú (filtro + agrupación) -------- */
+ 
+const menuForUI = useMemo(() => {
+  const q = normalize(query);
+  return (menu || []).filter((p: any) => {
+    // 👇 NUEVO: si viene false, no se muestra en el menú
+    const visibleOk = p.showInMenu !== false;
+
+    const cat = normalizeCategory(p.category);
+    const catOk = catFilter === "Todas" || cat === catFilter;
+    const nameOk = !q || normalize(p.name).includes(q);
+
+    return visibleOk && catOk && nameOk;
+  });
+}, [menu, query, catFilter]);
+
+
+  const groupedMenu = useMemo(() => {
+    const groups: Record<string, any[]> = {};
+    for (const p of menuForUI) {
+      const cat = normalizeCategory(p.category);
+      if (!groups[cat]) groups[cat] = [];
+      groups[cat].push(p);
+    }
+    for (const k of Object.keys(groups)) {
+      groups[k].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    }
+    const order = getCategoryOrderForNow();
+    return order
+      .map((cat) => [cat, groups[cat] || []] as [string, any[]])
+      .filter(([, items]) => items.length > 0);
+  }, [menuForUI]);
+
+  /* -------- totales (editor de orden) -------- */
+  const totals = useMemo(() => {
+    const all = [...lockedItems, ...draftItems];
+    const subtotal = all.reduce((a, it) => a + lineTotal(it), 0);
+    return { subtotal: +subtotal.toFixed(2), grandTotal: +subtotal.toFixed(2) };
+  }, [lockedItems, draftItems]);
+
+  /* -------- total a pagar (cobro) con descuento -------- */
+  const discountAmount = useMemo(() => {
+    const base = Number(payTotals.subtotal || 0);
+    return +(base * discountRate).toFixed(2);
+  }, [payTotals.subtotal, discountRate]);
+
+  const discountedSubtotal = useMemo(() => {
+    const base = Number(payTotals.subtotal || 0);
+    return +(Math.max(0, base - discountAmount)).toFixed(2);
+  }, [payTotals.subtotal, discountAmount]);
+
+  const totalDue = discountedSubtotal; // sin propina
+
+  const change = useMemo(() => {
+    const cg = Number(cashGiven || 0);
+    return Math.max(0, +(cg - totalDue).toFixed(2));
+  }, [cashGiven, totalDue]);
+
+  /* -------- publicación pantalla cliente (para llevar) -------- */
+  function publishToCustomerDisplay() {
+    try {
+      if (!isTakeaway) {
+        localStorage.removeItem(DISPLAY_KEY);
+        return;
+      }
+      const items = [...lockedItems, ...draftItems].map((it) => {
+        const mods = (it.modifiersApplied || []).reduce((a, m) => a + (m.priceDelta || 0), 0);
+        const total = +(((it.unitPrice ?? 0) + mods) * it.qty).toFixed(2);
+        return { name: it.name, qty: it.qty, unitPrice: it.unitPrice ?? 0, total };
+      });
+      const payload = {
+        ts: Date.now(),
+        tableName: currentTable?.name,
+        customerName: (customerName || "").trim(),
+        items,
+        totals,
+        serviceType: "takeaway" as const,
+      };
+      localStorage.setItem(DISPLAY_KEY, JSON.stringify(payload));
+    } catch (err) {
+      console.warn("[display] publish error:", err);
+    }
+  }
+  useEffect(() => {
+    publishToCustomerDisplay();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isTakeaway,
+    customerName,
+    currentTable?._id,
+    currentTable?.name,
+    lockedItems,
+    draftItems,
+    totals.subtotal,
+    totals.grandTotal,
+  ]);
+
+  /* -------- mesas -> orden -------- */
+  async function openOrderFor(t: Table) {
+    setCurrentTable(t);
+    setDraftItems([]);
+
+    const _isTakeaway = /llevar/i.test(t?.name || "");
+
+    if (t.currentOrderId) {
+      try {
+        const o = await fetchOrder(t.currentOrderId);
+
+        const mapped: Line[] = (o.items || []).map((it: any) => ({
+          _id: it.productId || it._id,
+          productId: it.productId || it._id,
+          name: it.nameSnapshot || it.name,
+          unitPrice: Number(it.unitPrice) || 0,
+          qty: Number(it.qty) || 1,
+          modifiersApplied: it.modifiersApplied,
+          notes: it.notes,
+        }));
+
+        setLockedItems(mapped);
+        if (o.tipRate != null) setTipRate(o.tipRate);
+        setCustomerName(_isTakeaway ? o?.customerName || "" : "");
+      } catch (e) {
+        console.error("No se pudo cargar la orden previa:", e);
+        setLockedItems([]);
+        setCustomerName(_isTakeaway ? "" : "");
+      }
+    } else {
+      setLockedItems([]);
+      setCustomerName(_isTakeaway ? "" : "");
+    }
+
+    setTab("orden");
+  }
+
+  /* -------- anular (admin) -------- */
+  async function confirmVoid() {
+    if (voidIdx === null || !currentTable?.currentOrderId) return;
+    setVoidLoading(true);
+    setVoidError(null);
+    try {
+      const r = await fetch(`${API}/orders/${currentTable.currentOrderId}/void-item`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ index: voidIdx, password: voidPass }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        setVoidError(data?.error || "No se pudo anular");
+        setVoidLoading(false);
+        return;
+      }
+
+      const updated: Line[] = (data.items || []).map((it: any) => ({
+        _id: it.productId || it._id,
+        productId: it.productId || it._id,
+        name: it.nameSnapshot || it.name,
+        unitPrice: Number(it.unitPrice) || 0,
+        qty: Number(it.qty) || 1,
+        modifiersApplied: it.modifiersApplied,
+        notes: it.notes,
+      }));
+      setLockedItems(updated);
+
+      setVoidIdx(null);
+      setVoidPass("");
+    } catch (e: any) {
+      setVoidError(e?.message || "Error de red");
+    } finally {
+      setVoidLoading(false);
+    }
+  }
+
+  /* -------- draft add/inc/dec/remove + notas -------- */
+function addProductToDraft(p: any) {
+  setDraftItems((prev) => {
+    const idx = prev.findIndex((it) => it._id === p._id);
+    if (idx >= 0) {
+      const copy = [...prev];
+      copy[idx] = { ...copy[idx], qty: copy[idx].qty + 1 };
+      return copy;
+    }
+    return [
+      ...prev,
+      {
+        _id: p._id,
+        productId: p._id,
+        name: p.name,
+        unitPrice: p.price,
+        qty: 1,
+        notes: "",
+        _showNotes: false,
+      },
+    ];
+  });
+
+  // 🔽 limpia el buscador tras elegir un ítem
+  resetQuickSearch();
+}
+
+  function incDraft(i: number) {
+    setDraftItems((prev) => {
+      const copy = [...prev];
+      copy[i] = { ...copy[i], qty: copy[i].qty + 1 };
+      return copy;
+    });
+  }
+  function decDraft(i: number) {
+    setDraftItems((prev) => {
+      const copy = [...prev];
+      const q = copy[i].qty - 1;
+      if (q <= 0) copy.splice(i, 1);
+      else copy[i] = { ...copy[i], qty: q };
+      return copy;
+    });
+  }
+  function toggleNotes(i: number) {
+    setDraftItems((prev) => {
+      const copy = [...prev];
+      copy[i] = { ...copy[i], _showNotes: !copy[i]._showNotes };
+      return copy;
+    });
+  }
+  function updateNotes(i: number, value: string) {
+    setDraftItems((prev) => {
+      const copy = [...prev];
+      copy[i] = { ...copy[i], notes: value };
+      return copy;
+    });
+  }
+
+  /* -------- enviar a cocina -------- */
+  async function sendToKitchen() {
+    if (!currentTable) return;
+    if (draftItems.length === 0) {
+      alert("No hay nuevos productos para enviar.");
+      return;
+    }
+    try {
+      const payload: any = {
+        tableId: currentTable._id,
+        items: draftItems.map((it) => ({
+          productId: it.productId || it._id,
+          nameSnapshot: it.name,
+          unitPrice: it.unitPrice ?? 0,
+          qty: it.qty,
+          modifiersApplied: it.modifiersApplied,
+          notes: (it.notes || "").trim() || undefined,
+        })),
+        tipRate,
+        customerName: isTakeaway ? (customerName || "").trim() : undefined,
+        serviceType: isTakeaway ? "takeaway" : "dine-in",
+      };
+
+      const r = await fetch(`${API}/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data: Order = await r.json();
+      if (!r.ok)
+        throw new Error(`${(data as any)?.error || "Error"}: ${(data as any)?.details || r.status}`);
+
+      const sendRes = await fetch(`${API}/orders/${data._id}/send`, { method: "POST" });
+      let msg = "Comanda enviada a cocina.";
+      if (sendRes.ok) {
+        const body = await sendRes.json().catch(() => null);
+        if (body?.skipped) msg = "Ya estaba enviada. No se reimprimió la comanda.";
+      }
+
+      setLockedItems((prev) => [...prev, ...draftItems.map((d) => ({ ...d, _showNotes: false }))]);
+      setDraftItems([]);
+
+      setCurrentTable((prev) =>
+        prev ? { ...prev, currentOrderId: data._id, status: "open" } : prev
+      );
+      await refreshOpenOrders();
+
+      alert(msg);
+      setTab("mesas");
+    } catch (error) {
+      console.error("Error al enviar comanda:", error);
+      alert("Error al enviar comanda.");
+    }
+  }
+
+  /* -------- impresión de cuenta -------- */
+async function handlePrintBill() {
+  if (!currentTable?.currentOrderId) {
+    alert("Selecciona una orden para imprimir la cuenta.");
+    return;
+  }
+  try {
+    // 👇 Enviamos el descuento seleccionado (preview) para que salga en el ticket
+    const previewDiscount =
+      discountRate > 0
+        ? {
+            kind: "employee",
+            rate: discountRate,
+            name: (employeeName || "").trim() || undefined,
+            // el backend recalcula el amount desde el subtotal,
+            // pero lo mandamos por claridad
+            amount: +(Number(payTotals.subtotal || 0) * discountRate).toFixed(2),
+          }
+        : undefined;
+
+    const r = await fetch(`${API}/orders/${currentTable.currentOrderId}/print`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ discount: previewDiscount }),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      console.error(data);
+      return alert(data?.error || "No se pudo imprimir la cuenta.");
+    }
+    alert("Cuenta impresa. 👍");
+    setDraftItems([]);
+  } catch (err) {
+    console.error(err);
+    alert("Error de red al imprimir la cuenta.");
+  }
+}
+
+  /* -------- pago -------- */
+  async function handlePay() {
+    if (!currentTable?.currentOrderId) {
+      alert("Selecciona una orden.");
+      return;
+    }
+
+    try {
+      const payments: any[] = [];
+
+      if (payMethod === "Efectivo") {
+        const cg = Number(cashGiven || 0);
+        if (!Number.isFinite(cg) || cg <= 0) {
+          alert("Ingresa el efectivo recibido.");
+          return;
+        }
+        if (cg < totalDue) {
+          alert(`El pago recibido (${money(cg)}) es menor al total (${money(totalDue)}).`);
+          return;
+        }
+        payments.push({
+          method: "Efectivo",
+          amount: totalDue,
+          cashGiven: cg,
+          paidAt: new Date(),
+          change: +(cg - totalDue).toFixed(2),
+        });
+      }
+
+      if (payMethod === "Tarjeta") {
+        if (!cardBank || !cardType || !txRef) {
+          alert("Completa Banco, Tipo y Referencia.");
+          return;
+        }
+        payments.push({
+          method: "Tarjeta",
+          amount: totalDue,
+          bank: cardBank,
+          cardType,
+          reference: txRef,
+        });
+      }
+
+      if (payMethod === "Transferencia") {
+        const amt = Number(txAmount || totalDue);
+        if (!txPayer || !txBank || !txRef || !Number.isFinite(amt) || amt <= 0) {
+          alert("Completa Titular, Banco, Referencia y Monto (>0).");
+          return;
+        }
+        payments.push({
+          method: "Transferencia",
+          amount: amt,
+          payerName: txPayer,
+          bank: txBank,
+          reference: txRef,
+        });
+      }
+
+      // Adjunta descuento para backend (para ticket y corte)
+      const discount =
+        discountRate > 0
+          ? {
+              kind: "employee",
+              rate: discountRate,
+              name: (employeeName || "").trim() || undefined,
+              amount: discountAmount,
+            }
+          : undefined;
+
+
+          if (payMethod === "Mixto") {
+  const cg = Number(cashGiven || 0);
+  const ca = Number(cardAmount || 0);
+
+  // Validaciones
+  if (!Number.isFinite(cg) || cg < 0) {
+    alert("Ingresa el efectivo recibido (>= 0).");
+    return;
+  }
+  if (!Number.isFinite(ca) || ca <= 0) {
+    alert("Ingresa el monto a tarjeta (> 0).");
+    return;
+  }
+  if (!cardBank || !cardType || !txRef) {
+    alert("Completa Banco, Tipo y Referencia para la tarjeta.");
+    return;
+  }
+
+  // Lo que debe cubrirse con efectivo = total - tarjeta
+  const efectivoNecesario = +(Math.max(0, totalDue - ca).toFixed(2));
+
+  if (cg + ca < totalDue) {
+    alert(
+      `La suma efectivo (${money(cg)}) + tarjeta (${money(ca)}) es menor al total (${money(totalDue)}).`
+    );
+    return;
+  }
+
+  const cambio = +(Math.max(0, cg - efectivoNecesario).toFixed(2));
+
+  // Registramos dos pagos
+  payments.push({
+    method: "Tarjeta",
+    amount: +ca.toFixed(2),
+    bank: cardBank,
+    cardType,
+    reference: txRef,
+  });
+
+  payments.push({
+    method: "Efectivo",
+    amount: efectivoNecesario, // solo lo que cubre el resto
+    cashGiven: cg,
+    change: cambio,
+    paidAt: new Date(),
+  });
+}
+
+
+
+      const r = await fetch(`${API}/orders/${currentTable.currentOrderId}/pay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payments, discount }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        console.error(data);
+        alert(data?.error || "No se pudo procesar el pago.");
+        return;
+      }
+
+      // Reset UI
+      setLockedItems([]);
+      setDraftItems([]);
+      setCashGiven("");
+      setCardBank("");
+      setCardType("");
+      setTxRef("");
+      setTxPayer("");
+      setTxBank("");
+      setTxAmount("");
+      setDiscountKind("none");
+      setDiscountRate(0);
+      setEmployeeName("");
+      setCardAmount("");
+
+
+      setCurrentTable((prev) =>
+        prev ? { ...prev, currentOrderId: undefined, status: "free" } : prev
+      );
+      await refreshOpenOrders();
+      setTab("mesas");
+      alert("Pago aplicado. Mesa liberada.");
+      // apps/web/src/ui/App.tsx, al final de handlePay() cuando todo fue OK:
+      window.dispatchEvent(new CustomEvent('menu:refresh'));
+
+    } catch (err) {
+      console.error(err);
+      alert("Error de red al pagar.");
+    }
+  }
+
+  /* -------- render POS -------- */
+  return (
+    <>
+      <Header value={tab} onChange={setTab} />
+
+      <main className="mx-auto max-w-[1200px] p-4">
+        {/* Inventario */}
+        {tab === "inventario" && <InventoryPage />}
+
+        {/* Mesas */}
+        {tab === "mesas" && <MesasPage openOrderFor={openOrderFor} />}
+
+        {/* Orden */}
+        {tab === "orden" && (
+          <div className="grid gap-4 md:grid-cols-3">
+            {/* Menú */}
+            <section className="card p-4 md:col-span-2">
+              <h2 className="mb-3 text-xl font-semibold">Menú</h2>
+
+              {/* Búsqueda rápida */}
+              <div className="mb-3 flex items-center gap-2">
+                                  <input
+                    ref={searchRef}
+                    className="w-full rounded-lg border p-2"
+                    placeholder="Buscar rápido… (ej. baguette, capuchino)"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+
+                <select
+                  className="rounded-lg border p-2"
+                  value={catFilter}
+                  onChange={(e) => setCatFilter(e.target.value as any)}
+                  title="Filtrar categoría"
+                >
+                  <option value="Todas">Todas</option>
+                  <option value="Comidas">Comidas</option>
+                  <option value="Desayunos">Desayunos</option>
+                  <option value="Bebidas">Bebidas</option>
+                  <option value="Postres">Postres</option>
+                  <option value="General">General</option>
+                </select>
+              </div>
+              <div className="mb-2 text-sm text-gray-500">
+                {menuForUI.length} resultado(s)
+                {query ? ` para “${query}”` : ""}
+                {catFilter !== "Todas" ? ` en ${catFilter}` : ""}
+              </div>
+
+              <div className="space-y-6">
+                {groupedMenu.map(([cat, items]) => (
+                  <section key={cat}>
+                    <h3 className="mb-2 text-base font-semibold text-gray-700">{cat}</h3>
+                    <div className="grid grid-auto-fit gap-3">
+                      {items.map((p: any) => (
+                        <button
+                          key={p._id}
+                          className="card p-3 hover:shadow-md"
+                          onClick={() => addProductToDraft(p)}
+                          title={p.category ? `Categoría: ${p.category}` : undefined}
+                        >
+                          <div className="font-semibold">{p.name}</div>
+                          <div className="text-sm opacity-70">{money(p.price ?? 0)}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+                {groupedMenu.length === 0 && (
+                  <div className="rounded-xl border p-4 text-sm text-gray-500">
+                    No hay productos disponibles.
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Orden derecha */}
+            <aside className="card p-4 md:sticky top-4 self-start">
+              <h2 className="mb-3 text-xl font-semibold">Orden {currentTable?.name}</h2>
+
+              {/* Sólo si es PARA LLEVAR pedimos el nombre */}
+              {isTakeaway && (
+                <div className="mb-3">
+                  <label className="text-sm font-medium">Nombre del cliente (para llevar)</label>
+                  <input
+                    className="mt-1 w-full rounded-lg border p-2"
+                    placeholder="Ej. Karla"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                  />
+                </div>
+              )}
+
+              {/* Locked */}
+              {lockedItems.length > 0 && (
+                <>
+                  <div className="mb-2 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                    <Lock className="h-3.5 w-3.5" /> Ya enviado a cocina
+                  </div>
+                  <div className="mb-4 space-y-2">
+                    {lockedItems.map((it, i) => (
+                      <div
+                        key={`locked-${i}`}
+                        className="group flex items-center gap-2 rounded-xl border bg-gray-50 p-2"
+                      >
+                        <div className="w-6 text-center">{it.qty}</div>
+                        <div className="flex-1">
+                          <div className="font-medium">{it.name}</div>
+                          <div className="text-xs opacity-70">{money(it.unitPrice ?? 0)} c/u</div>
+                          {it.notes && (
+                            <div className="mt-1 text-[11px] italic text-gray-600">
+                              Nota: {it.notes}
+                            </div>
+                          )}
+                        </div>
+                        <div className="mr-1 font-semibold">{money(lineTotal(it))}</div>
+
+                        {currentTable?.currentOrderId && (
+                          <button
+                            className="p-1 text-red-600 opacity-0 transition hover:text-red-700 group-hover:opacity-100"
+                            title="Anular ítem (admin)"
+                            onClick={() => {
+                              setVoidIdx(i);
+                              setVoidPass("");
+                              setVoidError(null);
+                            }}
+                          >
+                            <Trash2 className="h-5 w-5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {/* Draft */}
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                Nuevos para enviar
+              </div>
+              <div className="max-h-[40vh] space-y-2 overflow-auto pr-2">
+                {draftItems.length === 0 && (
+                  <div className="rounded-xl border p-3 text-sm text-gray-500">
+                    Agrega productos desde el menú para enviarlos a cocina.
+                  </div>
+                )}
+                {draftItems.map((it, i) => (
+                  <div key={`draft-${i}`} className="rounded-xl border p-2">
+                    <div className="flex items-center gap-2">
+                      <button className="btn-ghost px-2" onClick={() => decDraft(i)}>-</button>
+                      <div className="w-6 text-center">{it.qty}</div>
+                      <button className="btn-ghost px-2" onClick={() => incDraft(i)}>+</button>
+
+                      <div className="flex-1">
+                        <div className="font-medium">{it.name}</div>
+                        <div className="text-xs opacity-70">
+                          {money(it.unitPrice ?? 0)} c/u
+                        </div>
+                      </div>
+
+                      <button
+                        className="btn-ghost text-sm"
+                        title="Agregar nota"
+                        onClick={() => toggleNotes(i)}
+                      >
+                        📝 Nota
+                      </button>
+
+                      <div className="font-semibold">{money(lineTotal(it))}</div>
+                    </div>
+
+                    {it._showNotes && (
+                      <div className="mt-2">
+                        <input
+                          className="w-full rounded-lg border p-2 text-sm"
+                          placeholder="Ej. sin cebolla, poco picante, bebida sin hielo"
+                          value={it.notes || ""}
+                          onChange={(e) => updateNotes(i, e.target.value)}
+                        />
+                        <div className="mt-1 text-[11px] text-gray-500">
+                          Esta nota se imprime en la comanda de este producto.
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Totales y acciones */}
+              <div className="mt-4 space-y-2 border-t pt-4">
+                <div className="flex items-center gap-2">
+                  {tipOpts.map((t) => (
+                    <button
+                      key={t}
+                      className={`tip-pill ${tipRate === t ? "active" : ""}`}
+                      onClick={() => setTipRate(t)}
+                    >
+                      {Math.round(t * 100)}%
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-y-1 text-sm">
+                  <div className="font-semibold">Total</div>
+                  <div className="text-right font-semibold">{money(totals.grandTotal)}</div>
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <button
+                    className="btn btn-primary flex-1 disabled:opacity-50"
+                    onClick={sendToKitchen}
+                    disabled={draftItems.length === 0}
+                    title={draftItems.length ? "Enviar a cocina" : "No hay nuevos productos"}
+                  >
+                    Enviar a cocina
+                  </button>
+                  <button className="btn btn-ghost" onClick={() => setTab("mesas")}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
+
+        {/* Cobro */}
+        {tab === "cobro" && (
+          <section className="card p-4">
+            <h2 className="mb-3 text-xl font-semibold">Cobro rápido</h2>
+
+            {currentTable?.currentOrderId ? (
+              <div className="mb-3 inline-flex items-center gap-3 rounded-xl border bg-white px-4 py-3 shadow-sm">
+                <div className="rounded-full bg-brand-50 px-3 py-1 text-sm font-semibold text-brand-700">
+                  {currentTable?.name}
+                </div>
+                <div className="text-sm text-gray-600">
+                  Subtotal (sin propina):{" "}
+                  <span className="font-semibold">{money(payTotals.subtotal)}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="mb-3 text-sm text-gray-500">
+                Selecciona una orden de la lista para cobrar.
+              </div>
+            )}
+
+            {/* Órdenes abiertas */}
+            <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {openOrders.map((o) => {
+                const totalSinPropina = Number(o.totals?.subtotal ?? 0);
+                const isSelected = currentTable?.currentOrderId === o._id;
+
+                return (
+                  <button
+                    key={o._id}
+                    className={[
+                      "rounded-xl border p-3 text-left transition hover:shadow-md",
+                      isSelected ? "ring-brand-500 border-brand-300 bg-brand-50/40 ring-2" : "",
+                    ].join(" ")}
+                    onClick={async () => {
+                      try {
+                        const full = await fetchOrder(o._id);
+                        setCurrentTable({
+                          _id: full.tableId,
+                          name: (o as any).tableName || `Mesa ${String(o.tableId).slice(-4)}`,
+                          status: full.status,
+                          currentOrderId: full._id,
+                        } as any);
+                        setPayTotals({
+                          subtotal: Number(full?.totals?.subtotal || 0),
+                          tax: Number(full?.totals?.tax || 0),
+                        });
+                        // Reset método y descuento para no arrastrar valores
+                        setPayMethod("Efectivo");
+                        setDiscountKind("none");
+                        setDiscountRate(0);
+                        setEmployeeName("");
+                        // Reset pagos
+                        setCashGiven("");
+                        setCardBank("");
+                        setCardType("");
+                        setTxRef("");
+                        setTxPayer("");
+                        setTxBank("");
+                        setTxAmount("");
+                      } catch (e) {
+                        console.error(e);
+                      }
+                    }}
+                  >
+                    <div className="font-semibold">
+                      {(o as any).tableName || `Mesa ${String(o.tableId).slice(-4)}`}
+                    </div>
+                    <div className="text-sm opacity-70">
+                      Items: {o.items?.reduce((a: number, it: any) => a + (it.qty || 0), 0) ?? 0}
+                    </div>
+                    <div className="text-sm">Subtotal: {money(totalSinPropina)}</div>
+
+                    {currentTable?.currentOrderId === o._id && (
+                      <button
+                        className="btn btn-ghost mt-3 w-full"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePrintBill();
+                        }}
+                      >
+                        Imprimir cuenta
+                      </button>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bloque: Descuento de empleado */}
+            <div className="mb-4 rounded-xl border bg-gray-50 p-3">
+              <div className="mb-2 text-sm font-semibold">Descuento</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  className={`tip-pill ${discountKind === "none" ? "active" : ""}`}
+                  onClick={() => {
+                    setDiscountKind("none");
+                    setDiscountRate(0);
+                  }}
+                >
+                  0%
+                </button>
+                <button
+                  className={`tip-pill ${discountKind === "emp10" ? "active" : ""}`}
+                  onClick={() => {
+                    setDiscountKind("emp10");
+                    setDiscountRate(0.1);
+                  }}
+                >
+                  10%
+                </button>
+                <button
+                  className={`tip-pill ${discountKind === "emp20" ? "active" : ""}`}
+                  onClick={() => {
+                    setDiscountKind("emp20");
+                    setDiscountRate(0.2);
+                  }}
+                >
+                  20%
+                </button>
+                <button
+                  className={`tip-pill ${discountKind === "emp25" ? "active" : ""}`}
+                  onClick={() => {
+                    setDiscountKind("emp25");
+                    setDiscountRate(0.25);
+                  }}
+                >
+                  25%
+                </button>
+
+                <input
+                  className="ml-auto min-w-[220px] flex-1 rounded-lg border p-2 text-sm"
+                  placeholder="Empleado (opcional)"
+                  value={employeeName}
+                  onChange={(e) => setEmployeeName(e.target.value)}
+                />
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 text-sm">
+                <div>Subtotal</div>
+                <div className="text-right">{money(payTotals.subtotal)}</div>
+                <div className="text-red-700">- Descuento {discountRate ? `(${Math.round(discountRate*100)}%)` : ""}</div>
+                <div className="text-right text-red-700">- {money(discountAmount)}</div>
+                <div className="font-semibold">Total con descuento</div>
+                <div className="text-right font-semibold">{money(discountedSubtotal)}</div>
+              </div>
+            </div>
+
+            {/* Selector método */}
+            <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-4">
+              <button
+                className={`btn ${payMethod === "Efectivo" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => setPayMethod("Efectivo")}
+              >
+                <Wallet className="mr-2" /> Efectivo
+              </button>
+              <button
+                className={`btn ${payMethod === "Tarjeta" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => setPayMethod("Tarjeta")}
+              >
+                <CreditCard className="mr-2" /> Tarjeta
+              </button>
+              <button
+                className={`btn ${payMethod === "Transferencia" ? "btn-primary" : "btn-ghost"}`}
+                onClick={() => setPayMethod("Transferencia")}
+              >
+                <Banknote className="mr-2" /> Transferencia
+              </button>
+
+              <button
+                  className={`btn ${payMethod === "Mixto" ? "btn-primary" : "btn-ghost"}`}
+                  onClick={() => setPayMethod("Mixto")}
+                >
+                  <CreditCard className="mr-2" /> Mixto
+                </button>
+
+
+              {/* Total + Abrir cajón */}
+              <div className="flex items-stretch gap-2">
+                <div className="btn grow cursor-default">
+                  Total a pagar: <span className="ml-2 font-semibold">{money(totalDue)}</span>
+                </div>
+                <button className="btn btn-ghost" onClick={() => openCashDrawer()}>
+                  <Banknote className="mr-2" /> Abrir cajón
+                </button>
+              </div>
+            </div>
+
+            {/* Formularios por método */}
+            {payMethod === "Efectivo" && (
+              <div className="grid gap-3 md:grid-cols-3">
+                <div>
+                  <label className="text-sm font-medium">Recibido</label>
+                  <input
+                    type="number"
+                    min={0}
+                    className="mt-1 w-full rounded-lg border p-2"
+                    value={cashGiven}
+                    onChange={(e) => setCashGiven(e.target.value === "" ? "" : Number(e.target.value))}
+                  />
+                </div>
+                <div className="md:col-span-2 flex items-end">
+                  <div className="rounded-lg bg-gray-50 px-4 py-3">
+                    Cambio: <span className="font-semibold">{money(change)}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {payMethod === "Tarjeta" && (
+              <div className="grid gap-3 md:grid-cols-3">
+                <div>
+                  <label className="text-sm font-medium">Banco</label>
+                  <input
+                    className="mt-1 w-full rounded-lg border p-2"
+                    value={cardBank}
+                    onChange={(e) => setCardBank(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Tipo</label>
+                  <select
+                    className="mt-1 w-full rounded-lg border p-2"
+                    value={cardType}
+                    onChange={(e) => setCardType(e.target.value as any)}
+                  >
+                    <option value="">Selecciona…</option>
+                    <option value="Débito">Débito</option>
+                    <option value="Crédito">Crédito</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Referencia</label>
+                  <input
+                    className="mt-1 w-full rounded-lg border p-2"
+                    value={txRef}
+                    onChange={(e) => setTxRef(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {payMethod === "Transferencia" && (
+              <div className="grid gap-3 md:grid-cols-4">
+                <div>
+                  <label className="text-sm font-medium">Titular</label>
+                  <input
+                    className="mt-1 w-full rounded-lg border p-2"
+                    value={txPayer}
+                    onChange={(e) => setTxPayer(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Banco</label>
+                  <input
+                    className="mt-1 w-full rounded-lg border p-2"
+                    value={txBank}
+                    onChange={(e) => setTxBank(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Monto</label>
+                  <input
+                    type="number"
+                    min={0}
+                    className="mt-1 w-full rounded-lg border p-2"
+                    value={txAmount}
+                    onChange={(e) => setTxAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Referencia</label>
+                  <input
+                    className="mt-1 w-full rounded-lg border p-2"
+                    value={txRef}
+                    onChange={(e) => setTxRef(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {payMethod === "Mixto" && (
+                <div className="grid gap-3 md:grid-cols-4">
+                  <div>
+                    <label className="text-sm font-medium">Efectivo recibido</label>
+                    <input
+                      type="number"
+                      min={0}
+                      className="mt-1 w-full rounded-lg border p-2"
+                      value={cashGiven}
+                      onChange={(e) => setCashGiven(e.target.value === "" ? "" : Number(e.target.value))}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium">Monto a tarjeta</label>
+                    <input
+                      type="number"
+                      min={0}
+                      className="mt-1 w-full rounded-lg border p-2"
+                      value={cardAmount}
+                      onChange={(e) => setCardAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium">Banco</label>
+                    <input
+                      className="mt-1 w-full rounded-lg border p-2"
+                      value={cardBank}
+                      onChange={(e) => setCardBank(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-sm font-medium">Tipo</label>
+                    <select
+                      className="mt-1 w-full rounded-lg border p-2"
+                      value={cardType}
+                      onChange={(e) => setCardType(e.target.value as any)}
+                    >
+                      <option value="">Selecciona…</option>
+                      <option value="Débito">Débito</option>
+                      <option value="Crédito">Crédito</option>
+                    </select>
+                  </div>
+
+                  <div className="md:col-span-4">
+                    <label className="text-sm font-medium">Referencia</label>
+                    <input
+                      className="mt-1 w-full rounded-lg border p-2"
+                      value={txRef}
+                      onChange={(e) => setTxRef(e.target.value)}
+                    />
+                    {/* Resumen */}
+                    <div className="mt-3 rounded-lg bg-gray-50 px-4 py-3 text-sm">
+                      {(() => {
+                        const cg = Number(cashGiven || 0);
+                        const ca = Number(cardAmount || 0);
+                        const faltante = +(Math.max(0, totalDue - ca)).toFixed(2);
+                        const cambio = +(Math.max(0, cg - faltante)).toFixed(2);
+                        const suma = +(cg + ca).toFixed(2);
+                        return (
+                          <div className="space-y-1">
+                            <div>Total: <b>{money(totalDue)}</b></div>
+                            <div>Recibido (efectivo + tarjeta): <b>{money(suma)}</b></div>
+                            <div>Se cubre en efectivo: <b>{money(faltante)}</b></div>
+                            <div>Cambio: <b>{money(cambio)}</b></div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+
+            {/* Acciones */}
+            <div className="mt-4 flex gap-2">
+              <button
+                className="btn btn-primary disabled:opacity-50"
+                onClick={handlePay}
+                disabled={!currentTable?.currentOrderId}
+              >
+                Aplicar pago
+              </button>
+
+              <button className="btn btn-ghost" onClick={() => setTab("mesas")}>
+                Cancelar
+              </button>
+
+              <button className="btn btn-ghost ml-auto" onClick={() => openCashDrawer()}>
+                <Banknote className="mr-2" /> Abrir cajón
+              </button>
+
+              <button
+                onClick={purgeGhost}
+                className="rounded bg-red-500 px-3 py-1 text-white hover:bg-red-600"
+              >
+                Limpiar mesas fantasma
+              </button>
+              <button
+                onClick={forceVoidOpen}
+                className="rounded bg-red-600 px-3 py-2 text-white hover:bg-red-700"
+                title="Anula todas las órdenes abiertas (forzar) y libera mesas"
+              >
+                Anular abiertas (forzar)
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Clientes (placeholder) */}
+        {tab === "clientes" && (
+          <section className="card p-4">
+            <h2 className="mb-3 text-xl font-semibold">Clientes</h2>
+            <p className="opacity-70">MVP: alta y eventos desde API (UI por agregar).</p>
+          </section>
+        )}
+
+        {/* Corte */}
+        {tab === "corte" && (
+          <>
+            <CortePage />
+            {/* Botón flotante para abrir cajón en Corte */}
+            <button
+              className="fixed bottom-6 right-6 btn btn-primary shadow-soft"
+              onClick={() => openCashDrawer()}
+              title="Abrir cajón de efectivo"
+            >
+              <Banknote className="mr-2" /> Abrir cajón
+            </button>
+          </>
+        )}
+
+        {tab === "reportes" && <ReportesTab />}
+      </main>
+
+      {/* Modal anular ítem (admin) */}
+      {voidIdx !== null && currentTable?.currentOrderId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => setVoidIdx(null)}
+        >
+          <div
+            className="relative w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-6 shadow-soft"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="mb-2 text-lg font-semibold">Anular ítem</h3>
+            <p className="mb-4 text-sm text-gray-600">
+              Vas a anular <strong>{lockedItems[voidIdx]?.name}</strong>. Esta acción se registrará en el historial.
+            </p>
+
+            <label className="text-sm font-medium">Clave de administrador</label>
+            <input
+              type="password"
+              className="mt-1 w-full rounded-lg border p-2"
+              value={voidPass}
+              onChange={(e) => setVoidPass(e.target.value)}
+              placeholder="••••••••"
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === "Enter") confirmVoid();
+              }}
+            />
+            {voidError && <div className="mt-2 text-sm text-red-600">{voidError}</div>}
+
+            <div className="mt-4 flex gap-2">
+              <button
+                className="btn btn-primary flex-1 disabled:opacity-50"
+                onClick={confirmVoid}
+                disabled={voidLoading}
+              >
+                {voidLoading ? "Anulando…" : "Sí, anular"}
+              </button>
+              <button className="btn btn-ghost" onClick={() => setVoidIdx(null)}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/* =========================================================================
+   App principal: decide cuál pantalla mostrar según la URL
+   ========================================================================= */
+export default function App() {
+  const path = typeof window !== "undefined" ? window.location.pathname : "/";
+  const isClient = path.replace(/\/+$/, "") === "/dashboard_cliente";
+  return isClient ? <CustomerDisplay /> : <StaffApp />;
+}

@@ -1,0 +1,91 @@
+ import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import mongoose from 'mongoose';
+import productsRouter from "./routes/products.js";
+import authRoutes from './routes/auth';
+import menuRoutes from './routes/menu';
+import tableRoutes from './routes/tables';
+import orderRoutes from './routes/orders';
+import inventoryRoutes from './routes/inventory';
+import customerRoutes from './routes/customers';
+import cashSessionsRouter from './routes/cashSessions'; // rutas de corte
+import devicesRouter from "./routes/devices.js"; // <- .js
+import cleanupRoutes from './routes/cleanup.js'
+import reportsRoutes from './routes/reports.js';
+import externalExpenses from "./routes/external-expenses.js";
+
+
+
+const app = express();
+
+// ✅ CORS para Vite (puerto 5173). Agrega más orígenes si usas otros hosts.
+// ✅ CORS para LAN
+app.use(cors({
+  origin(origin, cb) {
+    const ok = !origin
+      || /^http:\/\/localhost(:\d+)?$/i.test(origin)
+      || /^http:\/\/192\.168\.\d{1,3}\.\d{1,3}(:\d+)?$/i.test(origin);
+    cb(null, ok);
+  },
+  credentials: true,
+}))
+
+
+app.use(helmet());
+app.use(express.json());
+
+// ✅ Variables de entorno
+const HOST = process.env.HOST || '0.0.0.0'   // <- IMPORTANTE
+const PORT: number = Number(process.env.PORT) || 4000
+const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/londoncafe';
+
+// ✅ Conexión Mongo
+mongoose
+  .connect(MONGO_URI)
+  .then(() => console.log('✅ MongoDB conectado'))
+  .catch(console.error);
+
+// ✅ Healthcheck
+app.get('/health', (_req, res) => res.json({ ok: true }));
+
+/* -----------------------------
+   RUTAS RAÍZ (compat actuales)
+   ----------------------------- */
+app.use('/auth', authRoutes);
+app.use('/menu', menuRoutes);
+app.use('/tables', tableRoutes);
+app.use('/orders', orderRoutes);
+app.use('/inventory', inventoryRoutes);
+app.use('/customers', customerRoutes);
+app.use("/products", productsRouter);
+// Corte de caja (normalizado a kebab-case)
+app.use('/cash-sessions', cashSessionsRouter);
+// Alias compat por si quedaba alguna llamada vieja en camelCase
+app.use('/cashSessions', cashSessionsRouter);
+app.use("/devices", devicesRouter);
+app.use('/cleanup', cleanupRoutes);
+app.use("/external-expenses", externalExpenses);
+
+/* ---------------------------------------
+   RUTAS CON PREFIJO /api (compat nuevas)
+   --------------------------------------- */
+const api = express.Router();
+
+api.use('/auth', authRoutes);
+api.use('/menu', menuRoutes);
+api.use('/tables', tableRoutes);
+api.use('/orders', orderRoutes);
+api.use('/inventory', inventoryRoutes);
+api.use('/customers', customerRoutes);
+api.use('/cash-sessions', cashSessionsRouter);
+app.use('/reports', reportsRoutes);
+
+
+app.use('/api', api);
+
+// ✅ Arranque
+app.listen(PORT, HOST, () => {
+  console.log(`POS escuchando en http://${HOST}:${PORT}`)
+})
