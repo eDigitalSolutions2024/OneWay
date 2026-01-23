@@ -147,12 +147,40 @@ function StaffApp() {
   >("Todas");
   
 // dentro de StaffApp()
+// 🔒 Turno (solo para bloquear Cobro)
+const [shiftOpen, setShiftOpen] = useState<boolean>(false);
+const [shiftLoading, setShiftLoading] = useState<boolean>(false);
+
+async function checkShift() {
+  setShiftLoading(true);
+  try {
+    const r = await fetch(`${API}/cash-sessions/current`);
+    const s = r.ok ? await r.json() : null;
+    setShiftOpen(!!s && s.status === "open");
+  } catch {
+    setShiftOpen(false);
+  } finally {
+    setShiftLoading(false);
+  }
+}
+
 const searchRef = useRef<HTMLInputElement>(null);
 function resetQuickSearch() {
   setQuery("");
   setCatFilter("Todas");          // quítalo si NO quieres resetear la categoría
   // opcional: mantener foco para seguir buscando rápido:
   requestAnimationFrame(() => searchRef.current?.focus());
+}
+function ensureShiftOrWarn(): boolean {
+  if (shiftLoading) {
+    alert("Validando turno…");
+    return false;
+  }
+  if (!shiftOpen) {
+    alert("Turno no iniciado. Ve a CORTE e inicia turno para poder cobrar.");
+    return false;
+  }
+  return true;
 }
 
   // 🔒 enviados a cocina (bloqueados)
@@ -301,6 +329,7 @@ function resetQuickSearch() {
 
   /* -------- Abrir cajón (manual desde Corte) -------- */
   async function openCashDrawer() {
+      if (!ensureShiftOrWarn()) return;
     try {
       const ok = await qzOpenDrawerAuto();
       if (ok) {
@@ -334,6 +363,15 @@ function resetQuickSearch() {
     window.addEventListener("menu:refresh" as any, refresh);
     return () => window.removeEventListener("menu:refresh" as any, refresh);
   }, []);
+  useEffect(() => {
+    if (tab === "cobro") checkShift();
+  }, [tab]);
+
+  useEffect(() => {
+  if (tab !== "cobro") return;
+  const id = setInterval(checkShift, 15000);
+  return () => clearInterval(id);
+  }, [tab]);
 
   /* Reset nombre cliente al cambiar de mesa */
   useEffect(() => {
@@ -632,6 +670,7 @@ function addProductToDraft(p: any) {
 
   /* -------- impresión de cuenta -------- */
 async function handlePrintBill() {
+   if (!ensureShiftOrWarn()) return;
   if (!currentTable?.currentOrderId) {
     alert("Selecciona una orden para imprimir la cuenta.");
     return;
@@ -670,6 +709,7 @@ async function handlePrintBill() {
 
   /* -------- pago -------- */
   async function handlePay() {
+    if (!ensureShiftOrWarn()) return;
     if (!currentTable?.currentOrderId) {
       alert("Selecciona una orden.");
       return;
@@ -1057,7 +1097,37 @@ async function handlePrintBill() {
 
         {/* Cobro */}
         {tab === "cobro" && (
+          
           <section className="card p-4">
+              {/* Overlay bloqueo */}
+    {(!shiftOpen || shiftLoading) && (
+      <div className="absolute inset-0 z-50 rounded-2xl bg-white/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow">
+          <div className="text-xl font-bold">
+            {shiftLoading ? "Validando turno…" : "Turno no iniciado"}
+          </div>
+          <p className="mt-2 text-sm text-gray-600">
+            Para cobrar debes iniciar turno en <b>CORTE</b>.
+          </p>
+          <div className="mt-4 flex gap-2">
+            <button
+              className="btn btn-primary"
+              onClick={() => setTab("corte")}
+              disabled={shiftLoading}
+            >
+              Ir a Corte
+            </button>
+            <button
+              className="btn btn-ghost"
+              onClick={checkShift}
+              disabled={shiftLoading}
+            >
+              Reintentar
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
             <h2 className="mb-3 text-xl font-semibold">Cobro rápido</h2>
 
             {currentTable?.currentOrderId ? (
