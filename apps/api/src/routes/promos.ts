@@ -1,5 +1,5 @@
 import { Router } from "express";
-import Promo from "../models/Promo";
+import { PromoModel } from "../models/Promo.js";
 import { requirePosKey } from "../middleware/posKey";
 
 const router = Router();
@@ -10,6 +10,7 @@ const router = Router();
  */
 router.get("/", async (req, res) => {
   try {
+    const Promo = PromoModel();
     // solo activas por defecto (puedes cambiar si quieres ver todo desde el POS)
     const onlyActive = req.query.all === "1" ? false : true;
 
@@ -32,6 +33,7 @@ router.get("/", async (req, res) => {
  */
 router.post("/", requirePosKey, async (req, res) => {
   try {
+    const Promo = PromoModel();
     const { title, description, tag, imageUrl, active, startsAt, endsAt } = req.body || {};
     if (!title) return res.status(400).json({ error: "MISSING_TITLE" });
 
@@ -57,6 +59,7 @@ router.post("/", requirePosKey, async (req, res) => {
  */
 router.put("/:id", requirePosKey, async (req, res) => {
   try {
+    const Promo = PromoModel();
     const { id } = req.params;
     const patch = req.body || {};
 
@@ -76,6 +79,7 @@ router.put("/:id", requirePosKey, async (req, res) => {
  */
 router.delete("/:id", requirePosKey, async (req, res) => {
   try {
+    const Promo = PromoModel();
     const { id } = req.params;
 
     const updated = await Promo.findByIdAndUpdate(id, { active: false }, { new: true });
