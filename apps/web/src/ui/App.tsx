@@ -7,6 +7,7 @@ import Header from "./Header";
 import InventoryPage from "./InventoryPage";
 import { qzOpenDrawerAuto } from "../utils/qz";
 import ReportesTab from "./ReportesTab";
+import PromosTab from "./PromosTab";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:4000";
 
@@ -44,7 +45,7 @@ type Line = {
   _showNotes?: boolean;
 };
 type PayMethod = "Efectivo" | "Tarjeta" | "Transferencia" | "Mixto";
-type Tab = "mesas" | "orden" | "cobro" | "inventario" | "clientes" | "corte" | "reportes";
+type Tab = "mesas" | "orden" | "cobro" | "inventario" | "clientes" | "corte" | "reportes" | "promos";
 
 /* ---------- Pantalla cliente ---------- */
 const DISPLAY_KEY = "customer_display_state";
@@ -1541,6 +1542,8 @@ async function handlePrintBill() {
         )}
 
         {tab === "reportes" && <ReportesTab />}
+
+        {tab === "promos" && <PromosTab />}
       </main>
 
       {/* Modal anular ítem (admin) */}

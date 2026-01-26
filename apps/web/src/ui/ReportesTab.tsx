@@ -5,6 +5,9 @@ import * as XLSX from "xlsx/xlsx.mjs";
 const API = import.meta.env.VITE_API_URL || "http://localhost:4000";
 const PASS = "1213"; // Solo como API key para el backend
 
+console.log("API:", import.meta.env.VITE_API_URL);
+console.log("KEY:", import.meta.env.VITE_POS_API_KEY);
+
 /* ---------------------------- Types ---------------------------- */
 type Row = {
   productId: string;

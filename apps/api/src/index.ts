@@ -1,4 +1,15 @@
- import 'dotenv/config';
+import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// 🔴 AJUSTA ESTA RUTA
+dotenv.config({
+  path: path.resolve(__dirname, "../.env"),
+});
+
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -15,6 +26,8 @@ import devicesRouter from "./routes/devices.js"; // <- .js
 import cleanupRoutes from './routes/cleanup.js'
 import reportsRoutes from './routes/reports.js';
 import externalExpenses from "./routes/external-expenses.js";
+import promosRoutes from "./routes/promos";
+import uploadsRoutes from "./routes/uploads";
 
 
 
@@ -40,6 +53,16 @@ app.use(express.json());
 const HOST = process.env.HOST || '0.0.0.0'   // <- IMPORTANTE
 const PORT: number = Number(process.env.PORT) || 4000
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/londoncafe';
+
+//console.log("ENV MONGO_URI =", MONGO_URI);
+console.log('ENV PORT =', process.env.PORT);
+console.log('ENV HOST =', process.env.HOST);
+console.log('ENV MONGO_URI loaded? =', !!process.env.MONGO_URI);
+console.log('ENV POS_API_KEY loaded? =', !!process.env.POS_API_KEY);
+console.log('CWD =', process.cwd());
+console.log("ENV POS_API_KEYS =", process.env.POS_API_KEYS);
+console.log("ENV POS_API_KEY  =", process.env.POS_API_KEY);
+
 
 // ✅ Conexión Mongo
 mongoose
@@ -81,6 +104,9 @@ api.use('/inventory', inventoryRoutes);
 api.use('/customers', customerRoutes);
 api.use('/cash-sessions', cashSessionsRouter);
 app.use('/reports', reportsRoutes);
+app.use('/api/promos', promosRoutes);
+app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+app.use('/api/uploads', uploadsRoutes);
 
 
 app.use('/api', api);

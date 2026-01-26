@@ -1,6 +1,6 @@
 import React from "react"
 
-type TabKey = 'mesas' | 'orden' | 'cobro' | 'inventario' | 'clientes' | 'corte' | 'reportes'
+type TabKey = 'mesas' | 'orden' | 'cobro' | 'inventario' | 'clientes' | 'corte' | 'reportes' | 'promos'
 
 type Props = {
   value: TabKey
@@ -13,8 +13,9 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'cobro',       label: 'COBRO' },
   { key: 'inventario',  label: 'INVENTARIO' },
   { key: 'clientes',    label: 'CLIENTES' },
-    { key: 'corte',    label: 'CORTE' },
-    { key: 'reportes',    label: 'REPORTES' },
+  { key: 'corte',       label: 'CORTE' },
+  { key: 'promos',      label: 'PROMOS'},
+  { key: 'reportes',    label: 'REPORTES' },
 ]
 
 export default function Header({ value, onChange }: Props) {

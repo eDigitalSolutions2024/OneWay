@@ -1,0 +1,47 @@
+import { Router } from "express";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+import { requirePosKey } from "../middleware/posKey";
+
+const router = Router();
+
+const promosDir = path.join(process.cwd(), "uploads", "promos");
+fs.mkdirSync(promosDir, { recursive: true });
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, promosDir),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || "").toLowerCase();
+    const safeExt = [".jpg", ".jpeg", ".png", ".webp"].includes(ext) ? ext : ".jpg";
+    const name = `promo_${Date.now()}_${Math.random().toString(16).slice(2)}${safeExt}`;
+    cb(null, name);
+  },
+});
+
+function fileFilter(_req: any, file: any, cb: any) {
+  if (!file.mimetype?.startsWith("image/")) return cb(new Error("ONLY_IMAGES"));
+  cb(null, true);
+}
+
+const upload = multer({
+  storage,
+  fileFilter,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+});
+
+/**
+ * POST /api/uploads/promo-image
+ * Header: x-api-key
+ * Body: form-data { image: File }
+ */
+router.post("/promo-image", requirePosKey, upload.single("image"), (req, res) => {
+  const file = req.file;
+  if (!file) return res.status(400).json({ error: "NO_FILE" });
+
+  // URL pública
+  const imageUrl = `/uploads/promos/${file.filename}`;
+  res.json({ ok: true, imageUrl });
+});
+
+export default router;
