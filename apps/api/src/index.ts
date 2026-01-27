@@ -29,7 +29,7 @@ import reportsRoutes from './routes/reports.js';
 import externalExpenses from "./routes/external-expenses.js";
 import promosRoutes from "./routes/promos";
 import uploadsRoutes from "./routes/uploads";
-
+import pointsRoutes from "./routes/points";
 
 
 const app = express();
@@ -111,7 +111,7 @@ app.use('/reports', reportsRoutes);
 app.use('/api/promos', promosRoutes);
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 app.use('/api/uploads', uploadsRoutes);
-
+app.use("/api/points", pointsRoutes);
 
 app.use('/api', api);
 

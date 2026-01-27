@@ -22,3 +22,9 @@ export function initAtlas(uri?: string) {
 export function getConnForPromos() {
   return atlasConn ?? mongoose.connection;
 }
+
+// ✅ NUEVO: OBLIGA Atlas (sin fallback)
+export function getAtlasConn() {
+  if (!atlasConn) throw new Error("ATLAS_CONN_NOT_INITIALIZED");
+  return atlasConn;
+}
