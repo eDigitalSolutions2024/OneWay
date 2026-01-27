@@ -47,7 +47,8 @@ app.use(cors({
 }))
 
 
-app.use(helmet());
+app.use(helmet({crossOriginResourcePolicy: { policy: "cross-origin" },}));
+app.use(helmet.crossOriginResourcePolicy({ policy: "cross-origin" }));
 app.use(express.json());
 
 // ✅ Variables de entorno
@@ -109,7 +110,7 @@ api.use('/customers', customerRoutes);
 api.use('/cash-sessions', cashSessionsRouter);
 app.use('/reports', reportsRoutes);
 app.use('/api/promos', promosRoutes);
-app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
 app.use('/api/uploads', uploadsRoutes);
 app.use("/api/points", pointsRoutes);
 
