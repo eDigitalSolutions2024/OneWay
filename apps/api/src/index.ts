@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
+import { initAtlas } from "./db/connections.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,7 +29,7 @@ import reportsRoutes from './routes/reports.js';
 import externalExpenses from "./routes/external-expenses.js";
 import promosRoutes from "./routes/promos";
 import uploadsRoutes from "./routes/uploads";
-
+import pointsRoutes from "./routes/points";
 
 
 const app = express();
@@ -53,7 +54,7 @@ app.use(express.json());
 const HOST = process.env.HOST || '0.0.0.0'   // <- IMPORTANTE
 const PORT: number = Number(process.env.PORT) || 4000
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/londoncafe';
-
+const MONGO_URI_ATLAS = process.env.MONGO_URI_ATLAS;
 //console.log("ENV MONGO_URI =", MONGO_URI);
 console.log('ENV PORT =', process.env.PORT);
 console.log('ENV HOST =', process.env.HOST);
@@ -64,12 +65,15 @@ console.log("ENV POS_API_KEYS =", process.env.POS_API_KEYS);
 console.log("ENV POS_API_KEY  =", process.env.POS_API_KEY);
 
 
-// ✅ Conexión Mongo
+// Conexión principal (LOCAL) - igual que ya lo tienes
 mongoose
   .connect(MONGO_URI)
-  .then(() => console.log('✅ MongoDB conectado'))
+  .then(() => console.log("✅ MongoDB (LOCAL) conectado"))
   .catch(console.error);
 
+
+  // ✅ Conexión secundaria (ATLAS) solo para promos
+initAtlas(MONGO_URI_ATLAS);
 // ✅ Healthcheck
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
@@ -107,7 +111,7 @@ app.use('/reports', reportsRoutes);
 app.use('/api/promos', promosRoutes);
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 app.use('/api/uploads', uploadsRoutes);
-
+app.use("/api/points", pointsRoutes);
 
 app.use('/api', api);
 

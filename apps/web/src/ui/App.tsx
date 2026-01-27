@@ -141,6 +141,76 @@ function StaffApp() {
   const [tab, setTab] = useState<Tab>("mesas");
   const [currentTable, setCurrentTable] = useState<Table | undefined>();
   const [menu, setMenu] = useState<any[]>([]);
+
+
+
+  // ✅ Vincular usuario por QR (POS)
+const POS_API_KEY = import.meta.env.VITE_POS_API_KEY; // ponlo en .env del web
+const [linkOpen, setLinkOpen] = useState(false);
+const [qrInput, setQrInput] = useState("");
+const [linkLoading, setLinkLoading] = useState(false);
+const [linkedUser, setLinkedUser] = useState<any>(null);
+const [linkError, setLinkError] = useState<string>("");
+
+const qrRef = useRef<HTMLInputElement>(null);
+
+function openLinkModal() {
+  setLinkError("");
+  setQrInput("");
+  setLinkOpen(true);
+  requestAnimationFrame(() => qrRef.current?.focus());
+}
+
+function unlinkUser() {
+  setLinkedUser(null);
+  setLinkError("");
+  setQrInput("");
+}
+
+async function submitQrLink(tokenFromInput?: string) {
+  const token = String(tokenFromInput ?? qrInput)
+  .replace(/\s+/g, "")     // ✅ quita espacios, enters, tabs
+  .trim();
+
+
+  if (!token) return;
+
+  setLinkLoading(true);
+  setLinkError("");
+
+  try {
+    const r = await fetch(`${API}/api/points/pos/scan-qr`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": String(POS_API_KEY || ""),
+      },
+      body: JSON.stringify({ qrToken: token }),
+    });
+
+    const data = await r.json().catch(() => null);
+
+    if (!r.ok || !data?.ok) {
+      const err = data?.error || data?.message || `HTTP_${r.status}`;
+      throw new Error(err);
+    }
+
+    setLinkedUser(data.user);
+    setLinkOpen(false);
+    setQrInput("");
+  } catch (e: any) {
+    setLinkError(
+      e?.message === "QR_INVALID_OR_EXPIRED"
+        ? "QR inválido o expirado. Pídele al cliente que lo actualice."
+        : `No se pudo vincular: ${e?.message || "Error"}`
+    );
+    requestAnimationFrame(() => qrRef.current?.focus());
+  } finally {
+    setLinkLoading(false);
+  }
+}
+
+
   // 🔎 Búsqueda rápida
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState<
@@ -484,6 +554,7 @@ const menuForUI = useMemo(() => {
   /* -------- mesas -> orden -------- */
   async function openOrderFor(t: Table) {
     setCurrentTable(t);
+     setLinkedUser(null);   // 👈 aquí
     setDraftItems([]);
 
     const _isTakeaway = /llevar/i.test(t?.name || "");
@@ -950,7 +1021,42 @@ async function handlePrintBill() {
 
             {/* Orden derecha */}
             <aside className="card p-4 md:sticky top-4 self-start">
-              <h2 className="mb-3 text-xl font-semibold">Orden {currentTable?.name}</h2>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                    <h2 className="text-xl font-semibold">Orden {currentTable?.name}</h2>
+
+                    <button
+                      className="btn btn-ghost"
+                      onClick={openLinkModal}
+                      disabled={!currentTable?._id}
+                      title="Vincular cliente con QR"
+                    >
+                      Iniciar usuario
+                    </button>
+                  </div>
+
+                  {linkedUser && (
+                    <div className="mb-3 rounded-xl border bg-gray-50 p-3">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Usuario vinculado
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold">{linkedUser?.name || "Cliente"}</div>
+                          <div className="text-xs text-gray-600">
+                            @{linkedUser?.username || "—"} • {linkedUser?.email || ""}
+                          </div>
+                        </div>
+                        <button className="btn btn-ghost" onClick={unlinkUser} title="Desvincular">
+                          Quitar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+
+
+
+
 
               {/* Sólo si es PARA LLEVAR pedimos el nombre */}
               {isTakeaway && (
@@ -1590,6 +1696,59 @@ async function handlePrintBill() {
           </div>
         </div>
       )}
+
+
+            {/* ✅ Modal: Iniciar usuario por QR */}
+      {linkOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={() => !linkLoading && setLinkOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-soft"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="mb-2 text-lg font-semibold">Iniciar usuario</h3>
+            <p className="mb-4 text-sm text-gray-600">
+              Escanea el QR del cliente. El scanner lo pegará aquí automáticamente.
+            </p>
+
+            <label className="text-sm font-medium">QR Token</label>
+            <input
+              ref={qrRef}
+              className="mt-1 w-full rounded-lg border p-2 text-sm"
+              placeholder="(Escanea aquí...)"
+              value={qrInput}
+              onChange={(e) => setQrInput(e.target.value)}
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === "Enter") submitQrLink();
+              }}
+              disabled={linkLoading}
+            />
+
+            {linkError && <div className="mt-2 text-sm text-red-600">{linkError}</div>}
+
+            <div className="mt-4 flex gap-2">
+              <button
+                className="btn btn-primary flex-1 disabled:opacity-50"
+                onClick={() => submitQrLink()}
+                disabled={linkLoading || !qrInput.trim()}
+              >
+                {linkLoading ? "Vinculando…" : "Vincular"}
+              </button>
+              <button
+                className="btn btn-ghost"
+                onClick={() => setLinkOpen(false)}
+                disabled={linkLoading}
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </>
   );
 }

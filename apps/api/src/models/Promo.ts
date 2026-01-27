@@ -1,4 +1,5 @@
-import { Schema, model } from "mongoose";
+import mongoose, { Schema } from "mongoose";
+import { getConnForPromos } from "../db/connections.js";// ✅ porque Promo.ts está en src/models y index.ts en src/
 
 const PromoSchema = new Schema(
   {
@@ -14,4 +15,8 @@ const PromoSchema = new Schema(
   { timestamps: true }
 );
 
-export default model("Promo", PromoSchema);
+// ✅ En vez de fijar conn al importar, lo decides cuando lo pidas
+export function PromoModel() {
+  const conn = getConnForPromos();
+  return conn.models.Promo ?? conn.model("Promo", PromoSchema);
+}
