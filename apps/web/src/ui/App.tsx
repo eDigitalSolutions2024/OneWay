@@ -149,7 +149,13 @@ const POS_API_KEY = import.meta.env.VITE_POS_API_KEY; // ponlo en .env del web
 const [linkOpen, setLinkOpen] = useState(false);
 const [qrInput, setQrInput] = useState("");
 const [linkLoading, setLinkLoading] = useState(false);
-const [linkedUser, setLinkedUser] = useState<any>(null);
+
+type LinkedUser = any;
+
+const [linkedUsersByOrder, setLinkedUsersByOrder] = useState<Record<string, LinkedUser>>({});
+const linkedUser =
+  currentTable?.currentOrderId ? linkedUsersByOrder[currentTable.currentOrderId] : null;
+
 const [linkError, setLinkError] = useState<string>("");
 
 const qrRef = useRef<HTMLInputElement>(null);
@@ -162,18 +168,45 @@ function openLinkModal() {
 }
 
 function unlinkUser() {
-  setLinkedUser(null);
+  const orderId = currentTable?.currentOrderId;
+  if (!orderId) return;
+
+  setLinkedUsersByOrder((prev) => {
+    const copy = { ...prev };
+    delete copy[orderId];
+    return copy;
+  });
+
   setLinkError("");
   setQrInput("");
 }
 
+
+function extractJwt(raw: string) {
+  let s = String(raw || "").trim();
+
+  // quita espacios, enters, tabs
+  s = s.replace(/\s+/g, "");
+
+  // si viene URL-encoded (%3A %2F etc)
+  try { s = decodeURIComponent(s); } catch {}
+
+  // casos comunes: qr_token=..., qrToken=..., qr_token)... etc
+  const m =
+    s.match(/(?:qr_token|qrToken)[=:)]+([^&]+)/i) || // qr_token=JWT  / qr_token)JWT
+    s.match(/\b(eyJ[A-Za-z0-9_\-+\/?]+\.[A-Za-z0-9_\-+\/?]+\.[A-Za-z0-9_\-+\/?]+)\b/);
+
+  return (m?.[1] || "").trim();
+}
+
 async function submitQrLink(tokenFromInput?: string) {
-  const token = String(tokenFromInput ?? qrInput)
-  .replace(/\s+/g, "")     // ✅ quita espacios, enters, tabs
-  .trim();
+  const token = extractJwt(tokenFromInput ?? qrInput);
 
-
-  if (!token) return;
+  if (!token) {
+    setLinkError("No se detectó un QR válido (no encontré el JWT).");
+    requestAnimationFrame(() => qrRef.current?.focus());
+    return;
+  }
 
   setLinkLoading(true);
   setLinkError("");
@@ -195,7 +228,14 @@ async function submitQrLink(tokenFromInput?: string) {
       throw new Error(err);
     }
 
-    setLinkedUser(data.user);
+    const orderId = currentTable?.currentOrderId;
+    if (!orderId) throw new Error("NO_ORDER_SELECTED");
+
+    setLinkedUsersByOrder((prev) => ({
+      ...prev,
+      [orderId]: data.user,
+    }));
+
     setLinkOpen(false);
     setQrInput("");
   } catch (e: any) {
@@ -554,7 +594,7 @@ const menuForUI = useMemo(() => {
   /* -------- mesas -> orden -------- */
   async function openOrderFor(t: Table) {
     setCurrentTable(t);
-     setLinkedUser(null);   // 👈 aquí
+      // 👈 aquí
     setDraftItems([]);
 
     const _isTakeaway = /llevar/i.test(t?.name || "");
@@ -913,9 +953,20 @@ const loyaltyUserId = linkedUser?._id || null;
       }
 
       // Reset UI
+const paidOrderId = currentTable?.currentOrderId; 
+      // Reset UI
       setLockedItems([]);
       setDraftItems([]);
-        setLinkedUser(null);
+
+      // ✅ borra el usuario vinculado solo de esta orden
+if (paidOrderId) {
+  setLinkedUsersByOrder((prev) => {
+    const copy = { ...prev };
+    delete copy[paidOrderId];
+    return copy;
+  });
+}
+     
 setLinkError("");
 setQrInput("");
 setLinkOpen(false);
@@ -1278,7 +1329,7 @@ setLinkOpen(false);
                     onClick={async () => {
                       try {
 
-                        setLinkedUser(null);
+                        
                         setLinkError("");
                         setQrInput("");
                           const full = await fetchOrder(o._id);

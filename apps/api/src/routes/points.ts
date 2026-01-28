@@ -4,6 +4,7 @@ import { UserAtlas } from "../models/UserAtlas";
 
 const router = Router();
 
+/** POS API KEY */
 function requirePosKey(req: any, res: any, next: any) {
   const got = String(req.headers["x-api-key"] || "");
   const expected = String(process.env.POS_API_KEY || "");
@@ -12,54 +13,61 @@ function requirePosKey(req: any, res: any, next: any) {
   next();
 }
 
+/** intenta sacar token=... de un deep link */
+function extractTokenParam(raw: string) {
+  const s = String(raw || "").trim().replace(/\s+/g, "");
+  const m = s.match(/token=([^&]+)/i);
+  if (!m?.[1]) return "";
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return m[1];
+  }
+}
+
+/** fallback: busca JWT desde eyJ... */
+function extractJwtFromEyJ(raw: string) {
+  let s = String(raw || "").trim().replace(/\s+/g, "");
+  // si trae prefijos raros, corta desde eyJ
+  const start = s.indexOf("eyJ");
+  if (start >= 0) s = s.slice(start);
+
+  const m = s.match(/\b(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/);
+  return m?.[1] || "";
+}
+
 router.post("/pos/scan-qr", requirePosKey, async (req, res) => {
   try {
-    const { qrToken } = req.body as { qrToken?: string };
+    const raw = String(req.body?.qrToken || "");
+    if (!raw.trim()) return res.status(400).json({ ok: false, error: "QR_TOKEN_REQUIRED" });
 
-    const raw = String(qrToken || "").trim();
-    if (!raw) return res.status(400).json({ ok: false, error: "QR_TOKEN_REQUIRED" });
+    // 1) Preferir token=... (deep link correcto)
+    let token = extractTokenParam(raw);
 
-    // 1) Normaliza entrada (quita espacios/enters)
-    const compact = raw.replace(/\s+/g, "");
+    // 2) Si no hubo token=..., intentar eyJ...
+    if (!token) token = extractJwtFromEyJ(raw);
 
-    // 2) Si viene como URL: londoncafe://qr?token=...
-    let candidate = compact;
-    const mUrl = candidate.match(/token=([^&]+)/i);
-    if (mUrl?.[1]) {
-      try {
-        candidate = decodeURIComponent(mUrl[1]);
-      } catch {
-        candidate = mUrl[1];
-      }
-    }
-
-    // 3) Extrae "algo que parezca JWT" aunque venga con prefijos raros
-    // Permitimos '?' porque tu scanner lo está metiendo, luego lo corregimos
-    const mJwt = candidate.match(/[A-Za-z0-9\-_?]+?\.[A-Za-z0-9\-_?]+?\.[A-Za-z0-9\-_?]+/);
-    if (!mJwt) {
-      console.log("[scan-qr] raw token:", JSON.stringify(raw));
-      console.log("[scan-qr] candidate:", JSON.stringify(candidate));
+    if (!token) {
+      console.log("[scan-qr] raw:", JSON.stringify(raw));
       return res.status(400).json({ ok: false, error: "QR_NOT_A_JWT" });
     }
 
-    let token = mJwt[0];
+    // 3) Detecta mutación típica: JWT válido (base64url) NO debe traer '/' '+' '='
+    // (puede traer '=' si alguien te lo dio base64 normal, pero en JWT normal no)
+    if (/[+/]/.test(token)) {
+      console.log("[scan-qr] ⚠️ token seems mutated (contains + or /). raw:", JSON.stringify(raw));
+      console.log("[scan-qr] token:", token);
+      // aquí puedes decidir: seguir intentando o abortar con error más claro
+      // Yo recomiendo abortar para obligar a arreglar el scanner:
+      return res.status(400).json({ ok: false, error: "QR_SCANNER_MUTATED_TOKEN" });
+    }
 
-    // 4) "Reparaciones" típicas de scanner/teclado wedge
-    // - base64 -> base64url
-    token = token.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-    // - tu scanner está usando '?' en vez de '_' o '-'
-    token = token.replace(/\?/g, "_");
-
-    console.log("[scan-qr] raw token:", JSON.stringify(raw));
-    console.log("[scan-qr] extracted:", JSON.stringify(mJwt[0]));
-    console.log("[scan-qr] repaired :", JSON.stringify(token));
-
-    const secret = process.env.QR_JWT_SECRET || process.env.JWT_SECRET;
-    if (!secret) return res.status(500).json({ ok: false, error: "MISSING_QR_SECRET" });
+    const secret = String(process.env.QR_JWT_SECRET || "");
+    if (!secret) return res.status(500).json({ ok: false, error: "QR_JWT_SECRET_NOT_SET" });
 
     let payload: any;
     try {
-      payload = jwt.verify(token, secret); // ✅ ahora sí verifica algo “limpio”
+      payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
     } catch (err: any) {
       console.log("[scan-qr] verify error:", err?.name, err?.message);
       return res.status(401).json({ ok: false, error: "QR_INVALID_OR_EXPIRED" });
@@ -78,8 +86,5 @@ router.post("/pos/scan-qr", requirePosKey, async (req, res) => {
     return res.status(500).json({ ok: false, error: "INTERNAL_ERROR" });
   }
 });
-
-
-
 
 export default router;
