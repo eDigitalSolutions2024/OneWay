@@ -151,7 +151,7 @@ export default function PromosTab() {
         setCreateOpen(false);
 
         await fetchPromos();
-        alert("Promo creada ✅");
+        //alert("Promo creada ✅");
       } catch (e: any) {
         console.error(e);
         alert(`No se pudo crear: ${e?.message || "Error"}`);
@@ -161,9 +161,6 @@ export default function PromosTab() {
     }
 
     async function disablePromo(id: string) {
-      const ok = window.confirm("¿Eliminar (desactivar) esta promo?");
-      if (!ok) return;
-
       try {
         const res = await fetch(`${API}/api/promos/${id}`, {
           method: "DELETE",
@@ -271,7 +268,7 @@ export default function PromosTab() {
 
         await fetchPromos();
         closeEdit();
-        alert("Promo actualizada ✅");
+        //alert("Promo actualizada ✅");
       } catch (e: any) {
         console.error(e);
         alert(`No se pudo actualizar: ${e?.message || "Error"}`);
@@ -299,9 +296,6 @@ export default function PromosTab() {
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold">Promociones</h2>
-          <div className="text-xs text-gray-500">
-            Backend: <span className="font-mono">{API}</span>
-          </div>
         </div>
 
         <div className="flex gap-2">
@@ -355,7 +349,7 @@ export default function PromosTab() {
                     />
                   </div>
 
-                  <div>
+                  {/*<div>
                     <label className="text-sm font-medium">Tag</label>
                     <input
                       className="mt-1 w-full rounded border p-2"
@@ -363,7 +357,7 @@ export default function PromosTab() {
                       onChange={(e) => setTag(e.target.value)}
                       placeholder="Ej. Martes / Combo"
                     />
-                  </div>
+                  </div>*/}
 
                   <div className="md:col-span-2">
                     <label className="text-sm font-medium">Descripción</label>
@@ -458,7 +452,7 @@ export default function PromosTab() {
                     />
                   </div>
 
-                  <div>
+                  {/*<div>
                     <label className="text-sm font-medium">Tag</label>
                     <input
                       className="mt-1 w-full rounded border p-2"
@@ -467,7 +461,7 @@ export default function PromosTab() {
                       placeholder="Ej. Martes / Combo"
                       disabled={editing}
                     />
-                  </div>
+                  </div>*/}
 
                   <div className="md:col-span-2">
                     <label className="text-sm font-medium">Descripción</label>
@@ -629,12 +623,6 @@ export default function PromosTab() {
             No hay promociones.
           </div>
         )}
-      </div>
-
-      {/* Nota para el siguiente paso */}
-      <div className="mt-5 rounded-xl border bg-gray-50 p-3 text-xs text-gray-600">
-        Siguiente: aquí mismo vamos a agregar “Crear promo” (POST con POS API KEY) usando{" "}
-        <span className="font-mono">VITE_POS_API_KEY</span>.
       </div>
     </section>
   );
