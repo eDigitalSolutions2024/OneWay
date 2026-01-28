@@ -149,7 +149,13 @@ const POS_API_KEY = import.meta.env.VITE_POS_API_KEY; // ponlo en .env del web
 const [linkOpen, setLinkOpen] = useState(false);
 const [qrInput, setQrInput] = useState("");
 const [linkLoading, setLinkLoading] = useState(false);
-const [linkedUser, setLinkedUser] = useState<any>(null);
+
+type LinkedUser = any;
+
+const [linkedUsersByOrder, setLinkedUsersByOrder] = useState<Record<string, LinkedUser>>({});
+const linkedUser =
+  currentTable?.currentOrderId ? linkedUsersByOrder[currentTable.currentOrderId] : null;
+
 const [linkError, setLinkError] = useState<string>("");
 
 const qrRef = useRef<HTMLInputElement>(null);
@@ -162,18 +168,45 @@ function openLinkModal() {
 }
 
 function unlinkUser() {
-  setLinkedUser(null);
+  const orderId = currentTable?.currentOrderId;
+  if (!orderId) return;
+
+  setLinkedUsersByOrder((prev) => {
+    const copy = { ...prev };
+    delete copy[orderId];
+    return copy;
+  });
+
   setLinkError("");
   setQrInput("");
 }
 
+
+function extractJwt(raw: string) {
+  let s = String(raw || "").trim();
+
+  // quita espacios, enters, tabs
+  s = s.replace(/\s+/g, "");
+
+  // si viene URL-encoded (%3A %2F etc)
+  try { s = decodeURIComponent(s); } catch {}
+
+  // casos comunes: qr_token=..., qrToken=..., qr_token)... etc
+  const m =
+    s.match(/(?:qr_token|qrToken)[=:)]+([^&]+)/i) || // qr_token=JWT  / qr_token)JWT
+    s.match(/\b(eyJ[A-Za-z0-9_\-+\/?]+\.[A-Za-z0-9_\-+\/?]+\.[A-Za-z0-9_\-+\/?]+)\b/);
+
+  return (m?.[1] || "").trim();
+}
+
 async function submitQrLink(tokenFromInput?: string) {
-  const token = String(tokenFromInput ?? qrInput)
-  .replace(/\s+/g, "")     // ✅ quita espacios, enters, tabs
-  .trim();
+  const token = extractJwt(tokenFromInput ?? qrInput);
 
-
-  if (!token) return;
+  if (!token) {
+    setLinkError("No se detectó un QR válido (no encontré el JWT).");
+    requestAnimationFrame(() => qrRef.current?.focus());
+    return;
+  }
 
   setLinkLoading(true);
   setLinkError("");
@@ -195,7 +228,14 @@ async function submitQrLink(tokenFromInput?: string) {
       throw new Error(err);
     }
 
-    setLinkedUser(data.user);
+    const orderId = currentTable?.currentOrderId;
+    if (!orderId) throw new Error("NO_ORDER_SELECTED");
+
+    setLinkedUsersByOrder((prev) => ({
+      ...prev,
+      [orderId]: data.user,
+    }));
+
     setLinkOpen(false);
     setQrInput("");
   } catch (e: any) {
@@ -554,7 +594,7 @@ const menuForUI = useMemo(() => {
   /* -------- mesas -> orden -------- */
   async function openOrderFor(t: Table) {
     setCurrentTable(t);
-     setLinkedUser(null);   // 👈 aquí
+      // 👈 aquí
     setDraftItems([]);
 
     const _isTakeaway = /llevar/i.test(t?.name || "");
@@ -898,12 +938,12 @@ async function handlePrintBill() {
   });
 }
 
-
+const loyaltyUserId = linkedUser?._id || null;
 
       const r = await fetch(`${API}/orders/${currentTable.currentOrderId}/pay`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payments, discount }),
+        body: JSON.stringify({ payments, discount, loyaltyUserId,}),
       });
       const data = await r.json();
       if (!r.ok) {
@@ -913,8 +953,25 @@ async function handlePrintBill() {
       }
 
       // Reset UI
+const paidOrderId = currentTable?.currentOrderId; 
+      // Reset UI
       setLockedItems([]);
       setDraftItems([]);
+
+      // ✅ borra el usuario vinculado solo de esta orden
+if (paidOrderId) {
+  setLinkedUsersByOrder((prev) => {
+    const copy = { ...prev };
+    delete copy[paidOrderId];
+    return copy;
+  });
+}
+     
+setLinkError("");
+setQrInput("");
+setLinkOpen(false);
+
+
       setCashGiven("");
       setCardBank("");
       setCardType("");
@@ -1022,36 +1079,10 @@ async function handlePrintBill() {
             {/* Orden derecha */}
             <aside className="card p-4 md:sticky top-4 self-start">
               <div className="mb-3 flex items-center justify-between gap-2">
-                    <h2 className="text-xl font-semibold">Orden {currentTable?.name}</h2>
+  <h2 className="text-xl font-semibold">Orden {currentTable?.name}</h2>
+</div>
 
-                    <button
-                      className="btn btn-ghost"
-                      onClick={openLinkModal}
-                      disabled={!currentTable?._id}
-                      title="Vincular cliente con QR"
-                    >
-                      Iniciar usuario
-                    </button>
-                  </div>
-
-                  {linkedUser && (
-                    <div className="mb-3 rounded-xl border bg-gray-50 p-3">
-                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                        Usuario vinculado
-                      </div>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <div>
-                          <div className="font-semibold">{linkedUser?.name || "Cliente"}</div>
-                          <div className="text-xs text-gray-600">
-                            @{linkedUser?.username || "—"} • {linkedUser?.email || ""}
-                          </div>
-                        </div>
-                        <button className="btn btn-ghost" onClick={unlinkUser} title="Desvincular">
-                          Quitar
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  
 
 
 
@@ -1235,7 +1266,36 @@ async function handlePrintBill() {
         </div>
       </div>
     )}
-            <h2 className="mb-3 text-xl font-semibold">Cobro rápido</h2>
+            <div className="mb-3 flex items-center justify-between gap-2">
+  <h2 className="text-xl font-semibold">Cobro rápido</h2>
+
+  <button
+    className="btn btn-ghost"
+    onClick={openLinkModal}
+    disabled={!currentTable?.currentOrderId}
+    title={!currentTable?.currentOrderId ? "Selecciona una orden para vincular" : "Vincular cliente con QR"}
+  >
+    Iniciar usuario
+  </button>
+</div>
+{linkedUser && (
+  <div className="mb-3 rounded-xl border bg-gray-50 p-3">
+    <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+      Usuario vinculado
+    </div>
+    <div className="mt-1 flex items-center justify-between gap-2">
+      <div>
+        <div className="font-semibold">{linkedUser?.name || "Cliente"}</div>
+        <div className="text-xs text-gray-600">
+          @{linkedUser?.username || "—"} • {linkedUser?.email || ""}
+        </div>
+      </div>
+      <button className="btn btn-ghost" onClick={unlinkUser} title="Desvincular">
+        Quitar
+      </button>
+    </div>
+  </div>
+)}
 
             {currentTable?.currentOrderId ? (
               <div className="mb-3 inline-flex items-center gap-3 rounded-xl border bg-white px-4 py-3 shadow-sm">
@@ -1268,7 +1328,11 @@ async function handlePrintBill() {
                     ].join(" ")}
                     onClick={async () => {
                       try {
-                        const full = await fetchOrder(o._id);
+
+                        
+                        setLinkError("");
+                        setQrInput("");
+                          const full = await fetchOrder(o._id);
                         setCurrentTable({
                           _id: full.tableId,
                           name: (o as any).tableName || `Mesa ${String(o.tableId).slice(-4)}`,
