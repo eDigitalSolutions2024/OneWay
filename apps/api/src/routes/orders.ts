@@ -12,6 +12,9 @@ import OrderModel from '../models/Order.js'
 import TableModel from '../models/Table.js'
 import ProductModel from '../models/Product.js'
 import { calcTotals } from '../utils/tax.js'
+import { UserAtlas } from '../models/UserAtlas.js'
+
+
 
 // ===================== CONFIG CAJÓN (ENV) =====================
 const DRAWER_ON_PRINT_BILL = process.env.DRAWER_ON_PRINT_BILL === '1' ? true : false // default: false
@@ -972,7 +975,8 @@ r.post('/:id/print', async (req, res) => {
 /* ===================  pagar  =================== */
 r.post('/:id/pay', async (req, res) => {
   try {
-    const { payments = [], discount } = req.body || {}
+    const { payments = [], discount, loyaltyUserId } = req.body || {}
+
 
     const order = await OrderModel.findById(req.params.id)
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' })
@@ -989,6 +993,9 @@ r.post('/:id/pay', async (req, res) => {
       : 0
 
     const totalDue = Math.max(0, +(subtotal - discountAmount).toFixed(2))
+
+    // ✅ PUNTOS: total / 10
+const points = Math.floor(totalDue / 10)
 
     // Validación contra el neto
     const paid = payments.reduce((a: number, p: any) => a + (Number(p.amount) || 0), 0)
@@ -1036,6 +1043,40 @@ r.post('/:id/pay', async (req, res) => {
     } as any
 
     await order.save()
+
+
+    // ✅ ABONAR PUNTOS AL USUARIO VINCULADO (idempotente)
+try {
+  if (loyaltyUserId && mongoose.isValidObjectId(loyaltyUserId)) {
+    // evita doble abono si reintentan /pay
+    const already = (order as any).loyalty?.awarded === true
+    if (!already && points > 0) {
+
+        const UserModel = UserAtlas() 
+        
+      const u = await UserModel.findById(loyaltyUserId)
+      if (u) {
+        // Ajusta estos campos según tu schema real
+        u.points = Number((u as any).points || 0) + points
+        ;(u as any).lifetimePoints = Number((u as any).lifetimePoints || 0) + points
+        await u.save()
+
+        // guarda evidencia en la orden para no duplicar
+        ;(order as any).loyalty = {
+          awarded: true,
+          userId: loyaltyUserId,
+          points,
+          awardedAt: new Date(),
+          baseTotal: totalDue,
+        }
+        await order.save()
+      }
+    }
+  }
+} catch (e: any) {
+  console.error('[LOYALTY] No se pudieron abonar puntos:', e?.message)
+}
+
 
     // Libera mesa
     if (order.tableId && mongoose.isValidObjectId(order.tableId)) {

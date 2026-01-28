@@ -898,12 +898,12 @@ async function handlePrintBill() {
   });
 }
 
-
+const loyaltyUserId = linkedUser?._id || null;
 
       const r = await fetch(`${API}/orders/${currentTable.currentOrderId}/pay`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payments, discount }),
+        body: JSON.stringify({ payments, discount, loyaltyUserId,}),
       });
       const data = await r.json();
       if (!r.ok) {
@@ -915,6 +915,12 @@ async function handlePrintBill() {
       // Reset UI
       setLockedItems([]);
       setDraftItems([]);
+        setLinkedUser(null);
+setLinkError("");
+setQrInput("");
+setLinkOpen(false);
+
+
       setCashGiven("");
       setCardBank("");
       setCardType("");
@@ -1022,36 +1028,10 @@ async function handlePrintBill() {
             {/* Orden derecha */}
             <aside className="card p-4 md:sticky top-4 self-start">
               <div className="mb-3 flex items-center justify-between gap-2">
-                    <h2 className="text-xl font-semibold">Orden {currentTable?.name}</h2>
+  <h2 className="text-xl font-semibold">Orden {currentTable?.name}</h2>
+</div>
 
-                    <button
-                      className="btn btn-ghost"
-                      onClick={openLinkModal}
-                      disabled={!currentTable?._id}
-                      title="Vincular cliente con QR"
-                    >
-                      Iniciar usuario
-                    </button>
-                  </div>
-
-                  {linkedUser && (
-                    <div className="mb-3 rounded-xl border bg-gray-50 p-3">
-                      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                        Usuario vinculado
-                      </div>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <div>
-                          <div className="font-semibold">{linkedUser?.name || "Cliente"}</div>
-                          <div className="text-xs text-gray-600">
-                            @{linkedUser?.username || "—"} • {linkedUser?.email || ""}
-                          </div>
-                        </div>
-                        <button className="btn btn-ghost" onClick={unlinkUser} title="Desvincular">
-                          Quitar
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  
 
 
 
@@ -1235,7 +1215,36 @@ async function handlePrintBill() {
         </div>
       </div>
     )}
-            <h2 className="mb-3 text-xl font-semibold">Cobro rápido</h2>
+            <div className="mb-3 flex items-center justify-between gap-2">
+  <h2 className="text-xl font-semibold">Cobro rápido</h2>
+
+  <button
+    className="btn btn-ghost"
+    onClick={openLinkModal}
+    disabled={!currentTable?.currentOrderId}
+    title={!currentTable?.currentOrderId ? "Selecciona una orden para vincular" : "Vincular cliente con QR"}
+  >
+    Iniciar usuario
+  </button>
+</div>
+{linkedUser && (
+  <div className="mb-3 rounded-xl border bg-gray-50 p-3">
+    <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+      Usuario vinculado
+    </div>
+    <div className="mt-1 flex items-center justify-between gap-2">
+      <div>
+        <div className="font-semibold">{linkedUser?.name || "Cliente"}</div>
+        <div className="text-xs text-gray-600">
+          @{linkedUser?.username || "—"} • {linkedUser?.email || ""}
+        </div>
+      </div>
+      <button className="btn btn-ghost" onClick={unlinkUser} title="Desvincular">
+        Quitar
+      </button>
+    </div>
+  </div>
+)}
 
             {currentTable?.currentOrderId ? (
               <div className="mb-3 inline-flex items-center gap-3 rounded-xl border bg-white px-4 py-3 shadow-sm">
@@ -1268,7 +1277,11 @@ async function handlePrintBill() {
                     ].join(" ")}
                     onClick={async () => {
                       try {
-                        const full = await fetchOrder(o._id);
+
+                        setLinkedUser(null);
+                        setLinkError("");
+                        setQrInput("");
+                          const full = await fetchOrder(o._id);
                         setCurrentTable({
                           _id: full.tableId,
                           name: (o as any).tableName || `Mesa ${String(o.tableId).slice(-4)}`,
