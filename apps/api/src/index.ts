@@ -50,6 +50,7 @@ app.use(express.json());
 // ✅ Variables de entorno
 const HOST = process.env.HOST || '0.0.0.0'   // <- IMPORTANTE
 const PORT: number = Number(process.env.PORT) || 4000
+const APP_MODE = (process.env.APP_MODE || "full").toLowerCase();
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/londoncafe';
 const MONGO_URI_ATLAS = process.env.MONGO_URI_ATLAS;
 //console.log("ENV MONGO_URI =", MONGO_URI);
@@ -62,55 +63,56 @@ console.log("ENV POS_API_KEYS =", process.env.POS_API_KEYS);
 console.log("ENV POS_API_KEY  =", process.env.POS_API_KEY);
 
 
-// Conexión principal (LOCAL) - igual que ya lo tienes
-mongoose
-  .connect(MONGO_URI)
-  .then(() => console.log("✅ MongoDB (LOCAL) conectado"))
-  .catch(console.error);
+if (!MONGO_URI_ATLAS?.startsWith("mongodb")) {
+  throw new Error("MONGO_URI_ATLAS inválido o faltante");
+}
+
+if (APP_MODE === "bridge") {
+  console.log("APP_MODE=bridge → solo ATLAS (puente promos)");
+  initAtlas(MONGO_URI_ATLAS);
+} else {
+  mongoose
+    .connect(MONGO_URI)
+    .then(() => console.log("✅ MongoDB (LOCAL) conectado"))
+    .catch(console.error);
+
+  initAtlas(MONGO_URI_ATLAS);
+}
 
 
-  // ✅ Conexión secundaria (ATLAS) solo para promos
-initAtlas(MONGO_URI_ATLAS);
 // ✅ Healthcheck
 app.get('/health', (_req, res) => res.json({ ok: true }));
+if (APP_MODE !== "bridge") {
+  app.use('/auth', authRoutes);
+  app.use('/menu', menuRoutes);
+  app.use('/tables', tableRoutes);
+  app.use('/orders', orderRoutes);
+  app.use('/inventory', inventoryRoutes);
+  app.use('/customers', customerRoutes);
+  app.use("/products", productsRouter);
+  app.use('/cash-sessions', cashSessionsRouter);
+  app.use('/cashSessions', cashSessionsRouter);
+  app.use("/devices", devicesRouter);
+  app.use('/cleanup', cleanupRoutes);
+  app.use("/external-expenses", externalExpenses);
 
-/* -----------------------------
-   RUTAS RAÍZ (compat actuales)
-   ----------------------------- */
-app.use('/auth', authRoutes);
-app.use('/menu', menuRoutes);
-app.use('/tables', tableRoutes);
-app.use('/orders', orderRoutes);
-app.use('/inventory', inventoryRoutes);
-app.use('/customers', customerRoutes);
-app.use("/products", productsRouter);
-// Corte de caja (normalizado a kebab-case)
-app.use('/cash-sessions', cashSessionsRouter);
-// Alias compat por si quedaba alguna llamada vieja en camelCase
-app.use('/cashSessions', cashSessionsRouter);
-app.use("/devices", devicesRouter);
-app.use('/cleanup', cleanupRoutes);
-app.use("/external-expenses", externalExpenses);
+  const api = express.Router();
+  api.use('/auth', authRoutes);
+  api.use('/menu', menuRoutes);
+  api.use('/tables', tableRoutes);
+  api.use('/orders', orderRoutes);
+  api.use('/inventory', inventoryRoutes);
+  api.use('/customers', customerRoutes);
+  api.use('/cash-sessions', cashSessionsRouter);
 
-/* ---------------------------------------
-   RUTAS CON PREFIJO /api (compat nuevas)
-   --------------------------------------- */
-const api = express.Router();
+  app.use('/reports', reportsRoutes);
+  app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
+  app.use('/api/uploads', uploadsRoutes);
+  app.use("/api/points", pointsRoutes);
+  app.use('/api', api);
+}
 
-api.use('/auth', authRoutes);
-api.use('/menu', menuRoutes);
-api.use('/tables', tableRoutes);
-api.use('/orders', orderRoutes);
-api.use('/inventory', inventoryRoutes);
-api.use('/customers', customerRoutes);
-api.use('/cash-sessions', cashSessionsRouter);
-app.use('/reports', reportsRoutes);
 app.use('/api/promos', promosRoutes);
-app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
-app.use('/api/uploads', uploadsRoutes);
-app.use("/api/points", pointsRoutes);
-
-app.use('/api', api);
 
 // ✅ Arranque
 app.listen(PORT, HOST, () => {
