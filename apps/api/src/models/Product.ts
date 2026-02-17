@@ -1,12 +1,23 @@
+import { required } from 'joi';
 import { Schema, model } from 'mongoose';
 
 export const CATEGORIES = ['Bebidas', 'Desayunos', 'Comidas', 'Postres', 'General'] as const;
 
 
-const modifierOption = new Schema({ name: String, priceDelta: { type: Number, default: 0 } }, {_id:false});
-const modifier = new Schema({ name: String, options: [modifierOption] }, {_id:false});
+const modifierOption = new Schema({ 
+  name: String, 
+  priceDelta: { 
+    type: Number, default: 0 
+  } }, 
+  {_id:false});
 
-const recipeLine = new Schema({ ingredientId: { type: Schema.Types.ObjectId, ref: 'Ingredient' }, qty: Number, unit: String }, {_id:false});
+const modifier = new Schema({ 
+  name: String, 
+  options: [modifierOption] 
+}, 
+{_id:false});
+
+//const recipeLine = new Schema({ ingredientId: { type: Schema.Types.ObjectId, ref: 'Ingredient' }, qty: Number, unit: String }, {_id:false});
 
  
 const recipeItemSchema = new Schema(
@@ -20,9 +31,20 @@ const recipeItemSchema = new Schema(
   { _id: false }
 );
 
+const ingredientLineSchema = new Schema(
+  {
+    itemId: {
+      type: Schema.Types.ObjectId,
+      ref: "InventoryItem",
+      required: true
+    },
+  },
+  { _id: false}
+);
+
 
 const productSchema = new Schema({
-  name: { type: String, required: true },
+  name: { type: String, required: true, trim: true },
   category: { type: String, index: true },
   price: { type: Number, required: true },
   // Inventario
@@ -31,9 +53,11 @@ const productSchema = new Schema({
   maxStock: { type: Number, default: 0, min: 0 },
   sku: String,
   modifiers: [modifier],
-    // Receta (para “consumibles”, futura salida de insumos)
-    recipe: [recipeItemSchema],
-    showInMenu: { type: Boolean, default: true },   // 👈 NUEVO
+  // Receta (para “consumibles”, futura salida de insumos)
+  recipe: { type: [recipeItemSchema], default: [] },
+  imgredients: { type: [ingredientLineSchema], default: [] },
+
+  showInMenu: { type: Boolean, default: true },   // 👈 NUEVO
   printerGroup: { type: String, enum: ['COCINA','BAR','NONE'], default: 'COCINA' }
 }, { timestamps: true });
 

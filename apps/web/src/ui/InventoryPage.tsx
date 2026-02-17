@@ -1,14 +1,15 @@
 // apps/web/src/pages/InventoryPage.tsx
 import React, { useEffect, useMemo,  useRef, useState } from 'react'
+import InventorySuppliesTab from './InventorySuppliesTab'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 const CATEGORIES = ['Bebidas', 'Desayunos', 'Comidas', 'Postres', 'General'] as const
 const ADMIN_PIN = '1313' // puedes mover a ENV y solo mostrar leyenda
 
-type RecipeItem = { productId?: string; name: string; qty: number; unit?: string }
+type RecipeItem = { itemId?: string; name: string; qty: number; unit?: string }
 
 type RecipeResolved = {
-  productId?: string
+  itemId?: string
   name: string
   qty: number
   unit?: string
@@ -16,6 +17,7 @@ type RecipeResolved = {
   linkedStock?: number | null
   linkedMin?: number | null
 }
+
 
 type Product = {
   _id: string
@@ -26,9 +28,10 @@ type Product = {
   minStock: number
   maxStock: number
   showInMenu?: boolean
-  recipe?: RecipeItem[]
-  // enriquecidos por backend
-  recipeResolved?: RecipeResolved[]
+  ingredients?: RecipeItem[]
+  recipeResolved?: RecipeResolved[] // (si tu backend sigue devolviendo este nombre)
+  ingredientsResolved?: any[]       // (si también lo devuelves, opcional)
+
   buildable?: number
   bottlenecks?: { productId?: string; reach: number }[]
 
@@ -37,10 +40,22 @@ type Product = {
   _saving?: boolean
 }
 
+type InventoryItem = {
+  _id: string
+  name: string
+  unit: string
+  stockQty: number
+  minStockQty: number
+  avgCost?: number
+  category?: string
+  active?: boolean
+}
+
 type SortKey = 'name' | 'category' | 'price' | 'stock' | 'minStock' | 'maxStock'
 
 export default function InventoryPage() {
   const [list, setList] = useState<Product[]>([])
+  const [tab, setTab] = useState<'productos' | 'insumos'>('productos')
   const [loading, setLoading] = useState(false)
 
   // form alta
@@ -76,6 +91,20 @@ export default function InventoryPage() {
   // expandibles de insumos
   const [openInsumos, setOpenInsumos] = useState<Set<string>>(new Set())
 
+  const [insumos, setInsumos] = useState<InventoryItem[]>([])
+
+
+  async function fetchInsumos() {
+    try {
+      const r = await fetch(`${API}/inventory/insumos`)
+      const data = await r.json()
+      setInsumos((data || []).filter((x: any) => x?.active !== false))
+    } catch (e) {
+      console.error(e)
+      // no alert para no molestar, pero si quieres lo ponemos
+    }
+  }
+
   function toggleInsumos(id: string) {
     setOpenInsumos(prev => {
       const s = new Set(prev)
@@ -84,35 +113,35 @@ export default function InventoryPage() {
       return s
     })
   }
-async function exportLowStockCSVFromAPI() {
-  try {
-    const r = await fetch(`${API}/inventory/low-stock/export`);
-    if (!r.ok) {
-      const data = await r.json().catch(() => ({}));
-      alert(data?.error || 'No se pudo generar el CSV');
-      return;
+  async function exportLowStockCSVFromAPI() {
+    try {
+      const r = await fetch(`${API}/inventory/low-stock/export`);
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        alert(data?.error || 'No se pudo generar el CSV');
+        return;
+      }
+
+      const blob = await r.blob();
+      // intentar usar el nombre del archivo del header
+      const disp = r.headers.get('Content-Disposition') || '';
+      let filename = 'reorden.csv';
+      const m = /filename\*?=(?:UTF-8'')?["']?([^"';\n]+)["']?/i.exec(disp);
+      if (m) filename = decodeURIComponent(m[1]);
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error(e);
+      alert('Error de red al descargar el CSV');
     }
-
-    const blob = await r.blob();
-    // intentar usar el nombre del archivo del header
-    const disp = r.headers.get('Content-Disposition') || '';
-    let filename = 'reorden.csv';
-    const m = /filename\*?=(?:UTF-8'')?["']?([^"';\n]+)["']?/i.exec(disp);
-    if (m) filename = decodeURIComponent(m[1]);
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  } catch (e) {
-    console.error(e);
-    alert('Error de red al descargar el CSV');
   }
-}
 
   async function fetchProducts() {
     setLoading(true)
@@ -127,7 +156,10 @@ async function exportLowStockCSVFromAPI() {
       setLoading(false)
     }
   }
-  useEffect(() => { fetchProducts() }, [])
+  useEffect(() => { 
+    fetchProducts() 
+    fetchInsumos()
+  }, [])
 
   async function createProduct(e: React.FormEvent) {
     e.preventDefault()
@@ -140,15 +172,20 @@ async function exportLowStockCSVFromAPI() {
         minStock: Number(minStock || 0),
         maxStock: Number(maxStock || 0),
         showInMenu,
-        recipe: recipe
-          .filter(i => i.name.trim() && Number(i.qty) > 0)
+
+        // ✅ unificado: receta siempre en ingredients
+        ingredients: recipe
+          .filter(i => i.itemId && Number(i.qty) > 0)
           .map(i => ({
-            productId: i.productId || undefined,
-            name: i.name.trim(),
+            itemId: i.itemId,
             qty: Number(i.qty),
-            unit: (i.unit || '').trim()
-          }))
+            // opcional (si tu backend lo ignora no pasa nada)
+            unit: (i.unit || '').trim(),
+            name: (i.name || '').trim(),
+          })),
       }
+
+
       const r = await fetch(`${API}/inventory/products`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -264,12 +301,19 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
     String(s || '').toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').trim();
 
   // estado de filas (igual que ya tenías)
-  const [rows, setRows] = useState<RecipeItem[]>(
-    (product.recipe && product.recipe.length
-      ? product.recipe
-      : [{ name: '', qty: 1, unit: '' }]
-    ).map(r => ({ ...r }))
-  );
+ const [rows, setRows] = useState<RecipeItem[]>(
+  (Array.isArray((product as any).ingredientsResolved) && (product as any).ingredientsResolved.length
+    ? (product as any).ingredientsResolved.map((r: any) => ({
+        itemId: String(r.itemId || ''),
+        name: r.name || '',
+        qty: Number(r.qty || 1),
+        unit: r.unit || '',
+      }))
+    : [{ itemId: undefined, name: '', qty: 1, unit: '' }]
+  )
+);
+
+
   const add = () => setRows(r => [...r, { name: '', qty: 1, unit: '' }]);
   const upd = (i: number, patch: Partial<RecipeItem>) =>
     setRows(r => r.map((x, idx) => idx === i ? { ...x, ...patch } : x));
@@ -283,13 +327,13 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
     value,
     onPick,
   }: {
-    value?: string;
-    onPick: (pid?: string, nameOverride?: string) => void;
+    value?: string; // aquí será itemId del insumo
+    onPick: (iid?: string, nameOverride?: string) => void;
   }) {
     const [open, setOpen] = useState(false);
-    const [q, setQ] = useState('');
-    const [sort, setSort] = useState<'asc' | 'desc'>('asc');
-    const [onlyInsumos, setOnlyInsumos] = useState(false);
+    const [q, setQ] = useState("");
+    const [sort, setSort] = useState<"asc" | "desc">("asc");
+    const [onlyActive, setOnlyActive] = useState(true); // opcional: mostrar solo activos
     const wrapRef = useRef<HTMLDivElement>(null);
 
     // cerrar al click fuera
@@ -297,36 +341,43 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
       const onDoc = (e: MouseEvent) => {
         if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
       };
-      document.addEventListener('mousedown', onDoc);
-      return () => document.removeEventListener('mousedown', onDoc);
+      document.addEventListener("mousedown", onDoc);
+      return () => document.removeEventListener("mousedown", onDoc);
     }, []);
 
     const options = useMemo(() => {
-      let arr = [...list];
-      if (onlyInsumos) arr = arr.filter(p => p.showInMenu === false);
+      let arr = [...insumos];
+
+      // (opcional) solo activos
+      if (onlyActive) arr = arr.filter((x) => x?.active !== false);
+
       if (q.trim()) {
         const nq = norm(q);
-        arr = arr.filter(p => norm(p.name).includes(nq) || norm(p.category || '').includes(nq));
+        arr = arr.filter(
+          (x) => norm(x.name).includes(nq) || norm(x.category || "").includes(nq)
+        );
       }
+
       arr.sort((a, b) =>
-        sort === 'asc'
+        sort === "asc"
           ? String(a.name).localeCompare(String(b.name))
           : String(b.name).localeCompare(String(a.name))
       );
+
       return arr;
-    }, [list, q, onlyInsumos, sort]);
+    }, [insumos, q, onlyActive, sort]);
 
-    const selName = value ? (list.find(p => p._id === value)?.name || '') : '';
+    const selName = value ? insumos.find((x) => x._id === value)?.name || "" : "";
 
-    function pick(pid?: string) {
-      if (!pid) {
-        onPick(undefined, '');
+    function pick(iid?: string) {
+      if (!iid) {
+        onPick(undefined, "");
       } else {
-        const found = list.find(p => p._id === pid);
-        onPick(pid, found?.name || '');
+        const found = insumos.find((x) => x._id === iid);
+        onPick(iid, found?.name || "");
       }
       // reset del filtro y cerrar
-      setQ('');
+      setQ("");
       setOpen(false);
     }
 
@@ -335,9 +386,9 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
         <button
           type="button"
           className="w-full rounded border p-2 text-left bg-white"
-          onClick={() => setOpen(o => !o)}
+          onClick={() => setOpen((o) => !o)}
         >
-          {selName || '(Sin vínculo)'}
+          {selName || "(Selecciona insumo)"}
           <span className="float-right opacity-60">▾</span>
         </button>
 
@@ -346,51 +397,54 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
             <div className="mb-2 flex items-center gap-2">
               <input
                 className="flex-1 rounded border p-2 text-sm"
-                placeholder="Buscar…"
+                placeholder="Buscar insumo…"
                 value={q}
-                onChange={e => setQ(e.target.value)}
+                onChange={(e) => setQ(e.target.value)}
                 autoFocus
               />
+
               <label className="inline-flex items-center gap-1 text-xs">
                 <input
                   type="checkbox"
-                  checked={onlyInsumos}
-                  onChange={e => setOnlyInsumos(e.target.checked)}
+                  checked={onlyActive}
+                  onChange={(e) => setOnlyActive(e.target.checked)}
                 />
-                Insumos
+                Activos
               </label>
+
               <button
+                type="button"
                 className="rounded border px-2 py-1 text-xs"
                 title="Orden A–Z / Z–A"
-                onClick={() => setSort(s => (s === 'asc' ? 'desc' : 'asc'))}
+                onClick={() => setSort((s) => (s === "asc" ? "desc" : "asc"))}
               >
-                {sort === 'asc' ? '↑ A–Z' : '↓ Z–A'}
+                {sort === "asc" ? "↑ A–Z" : "↓ Z–A"}
               </button>
             </div>
 
-            <div
-              className="max-h-60 overflow-auto rounded border"
-              role="listbox"
-              aria-label="Opciones"
-            >
+            <div className="max-h-60 overflow-auto rounded border" role="listbox" aria-label="Opciones">
               <div
                 className="cursor-pointer px-2 py-1 text-sm hover:bg-gray-100"
                 onClick={() => pick(undefined)}
               >
-                (Sin vínculo)
+                (Sin insumo)
               </div>
-              {options.map(p => (
+
+              {options.map((x) => (
                 <div
-                  key={p._id}
+                  key={x._id}
                   className="cursor-pointer px-2 py-1 text-sm hover:bg-gray-100"
-                  onClick={() => pick(p._id)}
+                  onClick={() => pick(x._id)}
                 >
-                  {p.name}
-                  {p.showInMenu === false && (
-                    <span className="text-xs text-gray-500"> • (insumo)</span>
-                  )}
+                  {x.name}
+                  <span className="text-xs text-gray-500">
+                    {" "}
+                    • {x.unit}
+                    {typeof x.stockQty === "number" ? ` • stock: ${x.stockQty}` : ""}
+                  </span>
                 </div>
               ))}
+
               {options.length === 0 && (
                 <div className="px-2 py-2 text-sm text-gray-500">Sin resultados</div>
               )}
@@ -401,18 +455,18 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
     );
   }
 
+
   async function save() {
     try {
       const payload = {
-        recipe: rows
-          .filter(i => i.name.trim() && Number(i.qty) > 0)
+        ingredients: rows
+          .filter(i => i.itemId && Number(i.qty) > 0)
           .map(i => ({
-            productId: i.productId || undefined,
-            name: i.name.trim(),
+            itemId: i.itemId,
             qty: Number(i.qty),
-            unit: (i.unit || '').trim(),
           })),
       };
+
       const r = await fetch(`${API}/inventory/products/${product._id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -442,17 +496,15 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
               {/* ⬇️ SELECT con búsqueda/orden */}
               <div className="md:col-span-4">
                 <PickProductSelect
-                  value={row.productId}
-                  onPick={(pid, pickedName) => {
-                    upd(i, {
-                      productId: pid,
-                      // si ligas, usamos el nombre del producto; si quitas vínculo, mantenemos lo escrito
-                      name: pid ? pickedName || row.name : row.name,
-                    });
-                    // enfocar Cantidad y listo
+                  value={row.itemId}
+                  onPick={(iid, pickedName) => {
+                    // al seleccionar un insumo, también ponemos la unidad default del insumo
+                    const unit = iid ? (insumos.find(x => x._id === iid)?.unit || row.unit) : row.unit;
+                    upd(i, { itemId: iid, name: iid ? (pickedName || row.name) : row.name, unit });
                     setTimeout(() => qtyRefs.current[i]?.focus(), 0);
                   }}
                 />
+
               </div>
 
               {/* Nombre libre */}
@@ -564,7 +616,7 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
 
   // Mini-tabla de insumos por producto (usa recipeResolved del backend)
   function InsumosRow({ p }: { p: Product }) {
-    const rows = p.recipeResolved || []
+    const rows = (p.ingredientsResolved as any[]) || p.recipeResolved || []
     const total = Number.isFinite(p.buildable) ? p.buildable : 0
     const cuello = (p.bottlenecks && p.bottlenecks.length) ? p.bottlenecks[0].reach : undefined
 
@@ -625,321 +677,363 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
   }
 
   return (
+
+
     <div className="card p-4">
       <h2 className="mb-3 text-xl font-semibold">Inventario</h2>
 
-      {/* Filtros / búsqueda / orden */}
-      <div className="mb-4 grid gap-2 md:grid-cols-12">
-        <div className="md:col-span-4">
-          <input
-            className="w-full rounded-lg border p-2"
-            placeholder="Buscar por nombre o categoría…"
-            value={q}
-            onChange={e => setQ(e.target.value)}
-          />
-        </div>
-        <div className="md:col-span-3">
-          <select
-            className="w-full rounded-lg border p-2"
-            value={filterCat}
-            onChange={e => setFilterCat(e.target.value)}
-          >
-            <option value="TODAS">Todas las categorías</option>
-            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </div>
-        <div className="md:col-span-2 flex items-center gap-4">
-          <label className="inline-flex items-center gap-2 text-sm">
-            <input id="onlyReorder" type="checkbox" checked={onlyReorder} onChange={e => setOnlyReorder(e.target.checked)} />
-            Solo reorden
-          </label>
-          <label className="inline-flex items-center gap-2 text-sm">
-            <input id="onlyHidden" type="checkbox" checked={onlyHidden} onChange={e => setOnlyHidden(e.target.checked)} />
-            Solo insumos (ocultos)
-          </label>
-        </div>
-        
-        <div className="md:col-span-3 flex gap-2">
-          <select className="w-full rounded-lg border p-2" value={sortKey} onChange={e => setSortKey(e.target.value as SortKey)}>
-            <option value="name">Ordenar por: Nombre</option>
-            <option value="category">Categoría</option>
-            <option value="price">Precio</option>
-            <option value="stock">Stock</option>
-            <option value="minStock">Mínimo</option>
-            <option value="maxStock">Máximo</option>
-          </select>
-          <button
-            className="rounded border px-3"
-            title="Cambiar dirección"
-            onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}
-          >
-            {sortDir === 'asc' ? '↑' : '↓'}
-          </button>
-        </div>
-      </div>
-
-      {/* Alta */}
-      <form onSubmit={createProduct} className="grid gap-3 md:grid-cols-12 mb-6">
-        <div className="md:col-span-3">
-          <label className="text-xs font-medium text-gray-600">Nombre</label>
-          <input className="mt-1 w-full rounded-lg border p-2" value={name} onChange={e => setName(e.target.value)} required />
-        </div>
-
-        <div className="md:col-span-2">
-          <label className="text-xs font-medium text-gray-600">Categoría</label>
-          <select className="mt-1 w-full rounded-lg border p-2" value={category} onChange={e => setCategory(e.target.value)}>
-            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </div>
-
-        <div className="md:col-span-2">
-          <label className="text-xs font-medium text-gray-600">Precio</label>
-          <input type="number" min="0" step="0.01" className="mt-1 w-full rounded-lg border p-2"
-                 value={price} onChange={e => setPrice(e.target.value)} required />
-        </div>
-
-        <div>
-          <label className="text-xs font-medium text-gray-600">Stock inicial</label>
-          <input type="number" min="0" className="mt-1 w-full rounded-lg border p-2"
-                 value={stock} onChange={e => setStock(e.target.value)} />
-        </div>
-        <div>
-          <label className="text-xs font-medium text-gray-600">Mínimo</label>
-          <input type="number" min="0" className="mt-1 w-full rounded-lg border p-2"
-                 value={minStock} onChange={e => setMinStock(e.target.value)} />
-        </div>
-        <div>
-          <label className="text-xs font-medium text-gray-600">Máximo</label>
-          <input type="number" min="0" className="mt-1 w-full rounded-lg border p-2"
-                 value={maxStock} onChange={e => setMaxStock(e.target.value)} />
-        </div>
-
-        {/* Mostrar en menú */}
-        <div className="md:col-span-2 flex items-end">
-          <label className="inline-flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={showInMenu} onChange={e => setShowInMenu(e.target.checked)} />
-            Mostrar en menú
-          </label>
-        </div>
-
-        <div className="md:col-span-12">
-          <div className="mb-1 flex items-center justify-between">
-            <label className="text-xs font-medium text-gray-600">Receta (insumos del producto)</label>
-            <button type="button" className="btn-ghost" onClick={addRecipeRow}>+ Agregar insumo</button>
-          </div>
-
-          {recipe.length === 0 && (
-            <div className="rounded-lg border p-3 text-sm text-gray-500">Sin insumos. (opcional)</div>
-          )}
-
-          {recipe.map((row, i) => (
-            <div key={i} className="mb-2 grid gap-2 md:grid-cols-12">
-              <select
-                className="md:col-span-4 rounded-lg border p-2"
-                value={row.productId || ''}
-                onChange={e => {
-                  const pid = e.target.value || undefined
-                  const found = list.find(p => p._id === pid)
-                  updateRecipe(i, { productId: pid, name: pid && found ? found.name : row.name })
-                }}
+            {/* Tabs */}
+            <div className="mb-4 flex gap-2">
+              <button
+                type="button"
+                className={`rounded-lg border px-3 py-2 text-sm ${
+                  tab === 'productos' ? 'bg-black text-white' : 'bg-white'
+                }`}
+                onClick={() => setTab('productos')}
               >
-                <option value="">(Sin vínculo)</option>
-                {list.map(p => (
-                  <option key={p._id} value={p._id}>
-                    {p.name} {p.showInMenu === false ? '• (insumo)' : ''}
-                  </option>
-                ))}
-              </select>
-              <input className="md:col-span-4 rounded-lg border p-2" placeholder="Insumo (ej. Pan)"
-                     value={row.name} onChange={e => updateRecipe(i, { name: e.target.value })} />
-              <input className="md:col-span-2 rounded-lg border p-2" placeholder="Cantidad" type="number" min="0" step="0.01"
-                     value={row.qty} onChange={e => updateRecipe(i, { qty: Number(e.target.value) })} />
-              <input className="md:col-span-1 rounded-lg border p-2" placeholder="Unidad (pz, g, ml)"
-                     value={row.unit || ''} onChange={e => updateRecipe(i, { unit: e.target.value })} />
-              <button type="button" className="md:col-span-1 btn-ghost" onClick={() => removeRecipe(i)}>Quitar</button>
+                Productos
+              </button>
+
+              <button
+                type="button"
+                className={`rounded-lg border px-3 py-2 text-sm ${
+                  tab === 'insumos' ? 'bg-black text-white' : 'bg-white'
+                }`}
+                onClick={() => setTab('insumos')}
+              >
+                Insumos
+              </button>
             </div>
-          ))}
-        </div>
 
-        <div className="md:col-span-2">
-          <button className="btn btn-primary w-full mt-2 md:mt-6">Guardar</button>
-        </div>
-      </form>
-
-      {/* Alertas */}
-      {lowStock.length > 0 && (
-        <div className="mb-4 rounded-lg border border-yellow-300 bg-yellow-50 p-3 text-sm">
-          <strong>Reorden:</strong> {lowStock.length} producto(s) con existencias en o por debajo del mínimo.
-        </div>
-      )}
-{/* Exportar (CSV desde el servidor) */}
-<div className="mb-3 flex items-center gap-2">
-  <button
-    className="btn btn-ghost"
-    onClick={exportLowStockCSVFromAPI}
-    title="Descarga un CSV con todos los productos en reorden"
-  >
-    Exportar reorden (Excel)
-  </button>
-  <span className="text-xs text-gray-500">Generado por el servidor</span>
-</div>
-
-      {/* Tabla */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-gray-600">
-              <th className="py-2">Producto</th>
-              <th className="py-2">Categoría</th>
-              <th className="py-2">Precio</th>
-              <th className="py-2">Stock</th>
-              <th className="py-2">Mín.</th>
-              <th className="py-2">Máx.</th>
-              <th className="py-2">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && <tr><td colSpan={7} className="py-3">Cargando…</td></tr>}
-            {!loading && filteredSorted.length === 0 && <tr><td colSpan={7} className="py-3">Sin productos.</td></tr>}
-            {filteredSorted.map(p => (
-              <React.Fragment key={p._id}>
-                <tr className="border-t align-middle">
-                  {/* Nombre editable */}
-                  <td className="py-2">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        className="rounded border px-2 py-0.5"
-                        title="Ver insumos"
-                        onClick={() => toggleInsumos(p._id)}
-                      >
-                        {openInsumos.has(p._id) ? '−' : '+'}
-                      </button>
-                      <input
-                        className="w-full rounded border px-2 py-1"
-                        value={p.name}
-                        onChange={(e) => patchRowLocal(p._id, { name: e.target.value })}
-                        onBlur={() => p._dirty && saveRow(p._id)}
-                      />
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2">
-                      {p.reorder && (
-                        <span className="rounded bg-yellow-100 px-2 py-0.5 text-xs text-yellow-800">Reorden</span>
-                      )}
-                      {Number.isFinite(p.buildable) && (
-                        <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
-                          Alcance total: {p.buildable}
-                        </span>
-                      )}
-                      {p._saving && <span className="text-xs text-gray-500">Guardando…</span>}
-                      {p._dirty && !p._saving && <span className="text-xs text-amber-600">Sin guardar</span>}
-                    </div>
-                  </td>
-
-                  {/* Categoría editable */}
-                  <td className="py-2">
+            {tab === 'productos' && (
+              <>
+                {/* Filtros / búsqueda / orden */}
+                <div className="mb-4 grid gap-2 md:grid-cols-12">
+                  <div className="md:col-span-4">
+                    <input
+                      className="w-full rounded-lg border p-2"
+                      placeholder="Buscar por nombre o categoría…"
+                      value={q}
+                      onChange={e => setQ(e.target.value)}
+                    />
+                  </div>
+                  <div className="md:col-span-3">
                     <select
-                      className="rounded border px-2 py-1"
-                      value={p.category || ''}
-                      onChange={(e) => patchRowLocal(p._id, { category: e.target.value })}
-                      onBlur={() => p._dirty && saveRow(p._id)}
+                      className="w-full rounded-lg border p-2"
+                      value={filterCat}
+                      onChange={e => setFilterCat(e.target.value)}
                     >
-                      <option value="">(Sin categoría)</option>
+                      <option value="TODAS">Todas las categorías</option>
                       {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
-                  </td>
+                  </div>
+                  <div className="md:col-span-2 flex items-center gap-4">
+                    <label className="inline-flex items-center gap-2 text-sm">
+                      <input id="onlyReorder" type="checkbox" checked={onlyReorder} onChange={e => setOnlyReorder(e.target.checked)} />
+                      Solo reorden
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-sm">
+                      <input id="onlyHidden" type="checkbox" checked={onlyHidden} onChange={e => setOnlyHidden(e.target.checked)} />
+                      Solo insumos (ocultos)
+                    </label>
+                  </div>
+                  
+                  <div className="md:col-span-3 flex gap-2">
+                    <select className="w-full rounded-lg border p-2" value={sortKey} onChange={e => setSortKey(e.target.value as SortKey)}>
+                      <option value="name">Ordenar por: Nombre</option>
+                      <option value="category">Categoría</option>
+                      <option value="price">Precio</option>
+                      <option value="stock">Stock</option>
+                      <option value="minStock">Mínimo</option>
+                      <option value="maxStock">Máximo</option>
+                    </select>
+                    <button
+                      className="rounded border px-3"
+                      title="Cambiar dirección"
+                      onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}
+                    >
+                      {sortDir === 'asc' ? '↑' : '↓'}
+                    </button>
+                  </div>
+                </div>
 
-                  {/* Precio editable */}
-                  <td className="py-2">
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      className="w-28 rounded border px-2 py-1 text-right"
-                      value={Number(p.price ?? 0)}
-                      onChange={(e) => patchRowLocal(p._id, { price: e.target.value === '' ? 0 : Number(e.target.value) })}
-                      onBlur={() => p._dirty && saveRow(p._id)}
-                    />
-                  </td>
+                {/* Alta */}
+                <form onSubmit={createProduct} className="grid gap-3 md:grid-cols-12 mb-6">
+                  <div className="md:col-span-3">
+                    <label className="text-xs font-medium text-gray-600">Nombre</label>
+                    <input className="mt-1 w-full rounded-lg border p-2" value={name} onChange={e => setName(e.target.value)} required />
+                  </div>
 
-                  {/* STOCK solo lectura (ajuste vía modal) */}
-                  <td className="py-2">
-                    <input
-                      type="number"
-                      value={p.stock}
-                      readOnly
-                      className="w-24 rounded border px-2 py-1 bg-gray-50 text-gray-700"
-                      title="El stock se actualiza automáticamente al cobrar"
-                    />
-                  </td>
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-medium text-gray-600">Categoría</label>
+                    <select className="mt-1 w-full rounded-lg border p-2" value={category} onChange={e => setCategory(e.target.value)}>
+                      {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
 
-                  {/* Min / Max editables */}
-                  <td className="py-2">
-                    <input
-                      type="number"
-                      min="0"
-                      className="w-20 rounded border px-2 py-1"
-                      value={Number(p.minStock ?? 0)}
-                      onChange={(e) => patchRowLocal(p._id, { minStock: e.target.value === '' ? 0 : Number(e.target.value) })}
-                      onBlur={() => p._dirty && saveRow(p._id)}
-                    />
-                  </td>
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-medium text-gray-600">Precio</label>
+                    <input type="number" min="0" step="0.01" className="mt-1 w-full rounded-lg border p-2"
+                          value={price} onChange={e => setPrice(e.target.value)} required />
+                  </div>
 
-                  <td className="py-2">
-                    <input
-                      type="number"
-                      min="0"
-                      className="w-20 rounded border px-2 py-1"
-                      value={Number(p.maxStock ?? 0)}
-                      onChange={(e) => patchRowLocal(p._id, { maxStock: e.target.value === '' ? 0 : Number(e.target.value) })}
-                      onBlur={() => p._dirty && saveRow(p._id)}
-                    />
-                  </td>
+                  <div>
+                    <label className="text-xs font-medium text-gray-600">Stock inicial</label>
+                    <input type="number" min="0" className="mt-1 w-full rounded-lg border p-2"
+                          value={stock} onChange={e => setStock(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-600">Mínimo</label>
+                    <input type="number" min="0" className="mt-1 w-full rounded-lg border p-2"
+                          value={minStock} onChange={e => setMinStock(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-600">Máximo</label>
+                    <input type="number" min="0" className="mt-1 w-full rounded-lg border p-2"
+                          value={maxStock} onChange={e => setMaxStock(e.target.value)} />
+                  </div>
 
-                  {/* Acciones: Receta / Ajustar stock / Menú */}
-                  <td className="py-2">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button className="rounded border px-2 py-1" onClick={() => setRecipeTarget(p)}>
-                        Receta
-                      </button>
-                      <button
-                        className="rounded border px-2 py-1"
-                        onClick={() => setStockTarget(p)}
-                        title="Ajustar stock con PIN"
-                      >
-                        Ajustar stock
-                      </button>
+                  {/* Mostrar en menú */}
+                  <div className="md:col-span-2 flex items-end">
+                    <label className="inline-flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={showInMenu} onChange={e => setShowInMenu(e.target.checked)} />
+                      Mostrar en menú
+                    </label>
+                  </div>
 
-                      <label className="inline-flex items-center gap-1 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={p.showInMenu !== false}
-                          onChange={(e)=>patchRowLocal(p._id,{ showInMenu: e.target.checked })}
-                          onBlur={()=>p._dirty && saveRow(p._id)}
-                        />
-                        Menú
-                      </label>
+                  <div className="md:col-span-12">
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-xs font-medium text-gray-600">Receta (insumos del producto)</label>
+                      <button type="button" className="btn-ghost" onClick={addRecipeRow}>+ Agregar insumo</button>
                     </div>
-                  </td>
-                </tr>
 
-                {/* Fila expandible de insumos */}
-                {openInsumos.has(p._id) && (
-                  <tr>
-                    <td colSpan={7} className="bg-gray-50 p-3">
-                      <InsumosRow p={p} />
-                    </td>
-                  </tr>
+                    {recipe.length === 0 && (
+                      <div className="rounded-lg border p-3 text-sm text-gray-500">Sin insumos. (opcional)</div>
+                    )}
+
+                    {recipe.map((row, i) => (
+                      <div key={i} className="mb-2 grid gap-2 md:grid-cols-12">
+                        <select
+                          className="md:col-span-4 rounded-lg border p-2"
+                          value={row.itemId || ''}
+                          onChange={e => {
+                            const iid = e.target.value || undefined
+                            const found = insumos.find(x => x._id === iid)
+
+                            // al elegir un insumo: setea itemId, nombre y unidad por defecto
+                            updateRecipe(i, {
+                              itemId: iid,
+                              name: iid && found ? found.name : row.name,
+                              unit: iid && found ? found.unit : row.unit,
+                            })
+                          }}
+                        >
+                          <option value="">(Selecciona insumo)</option>
+                          {insumos.map(x => (
+                            <option key={x._id} value={x._id}>
+                              {x.name} {x.unit ? `• ${x.unit}` : ''}
+                            </option>
+                          ))}
+                        </select>
+
+                        <input className="md:col-span-4 rounded-lg border p-2" placeholder="Insumo (ej. Pan)"
+                              value={row.name} onChange={e => updateRecipe(i, { name: e.target.value })} />
+                        <input className="md:col-span-2 rounded-lg border p-2" placeholder="Cantidad" type="number" min="0" step="0.01"
+                              value={row.qty} onChange={e => updateRecipe(i, { qty: Number(e.target.value) })} />
+                        <input className="md:col-span-1 rounded-lg border p-2" placeholder="Unidad (pz, g, ml)"
+                              value={row.unit || ''} onChange={e => updateRecipe(i, { unit: e.target.value })} />
+                        <button type="button" className="md:col-span-1 btn-ghost" onClick={() => removeRecipe(i)}>Quitar</button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <button className="btn btn-primary w-full mt-2 md:mt-6">Guardar</button>
+                  </div>
+                </form>
+
+                {/* Alertas */}
+                {lowStock.length > 0 && (
+                  <div className="mb-4 rounded-lg border border-yellow-300 bg-yellow-50 p-3 text-sm">
+                    <strong>Reorden:</strong> {lowStock.length} producto(s) con existencias en o por debajo del mínimo.
+                  </div>
                 )}
-              </React.Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                {/* Exportar (CSV desde el servidor) */}
+                <div className="mb-3 flex items-center gap-2">
+                  <button
+                    className="btn btn-ghost"
+                    onClick={exportLowStockCSVFromAPI}
+                    title="Descarga un CSV con todos los productos en reorden"
+                  >
+                    Exportar reorden (Excel)
+                  </button>
+                  <span className="text-xs text-gray-500">Generado por el servidor</span>
+                </div>
 
-      {/* Modales */}
-      {recipeTarget && <RecipeModal product={recipeTarget} onClose={() => setRecipeTarget(null)} />}
-      {stockTarget && <StockModal product={stockTarget} onClose={() => setStockTarget(null)} />}
+                {/* Tabla */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-gray-600">
+                        <th className="py-2">Producto</th>
+                        <th className="py-2">Categoría</th>
+                        <th className="py-2">Precio</th>
+                        <th className="py-2">Stock</th>
+                        <th className="py-2">Mín.</th>
+                        <th className="py-2">Máx.</th>
+                        <th className="py-2">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {loading && <tr><td colSpan={7} className="py-3">Cargando…</td></tr>}
+                      {!loading && filteredSorted.length === 0 && <tr><td colSpan={7} className="py-3">Sin productos.</td></tr>}
+                      {filteredSorted.map(p => (
+                        <React.Fragment key={p._id}>
+                          <tr className="border-t align-middle">
+                            {/* Nombre editable */}
+                            <td className="py-2">
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  className="rounded border px-2 py-0.5"
+                                  title="Ver insumos"
+                                  onClick={() => toggleInsumos(p._id)}
+                                >
+                                  {openInsumos.has(p._id) ? '−' : '+'}
+                                </button>
+                                <input
+                                  className="w-full rounded border px-2 py-1"
+                                  value={p.name}
+                                  onChange={(e) => patchRowLocal(p._id, { name: e.target.value })}
+                                  onBlur={() => p._dirty && saveRow(p._id)}
+                                />
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-2">
+                                {p.reorder && (
+                                  <span className="rounded bg-yellow-100 px-2 py-0.5 text-xs text-yellow-800">Reorden</span>
+                                )}
+                                {Number.isFinite(p.buildable) && (
+                                  <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                                    Alcance total: {p.buildable}
+                                  </span>
+                                )}
+                                {p._saving && <span className="text-xs text-gray-500">Guardando…</span>}
+                                {p._dirty && !p._saving && <span className="text-xs text-amber-600">Sin guardar</span>}
+                              </div>
+                            </td>
+
+                            {/* Categoría editable */}
+                            <td className="py-2">
+                              <select
+                                className="rounded border px-2 py-1"
+                                value={p.category || ''}
+                                onChange={(e) => patchRowLocal(p._id, { category: e.target.value })}
+                                onBlur={() => p._dirty && saveRow(p._id)}
+                              >
+                                <option value="">(Sin categoría)</option>
+                                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                              </select>
+                            </td>
+
+                            {/* Precio editable */}
+                            <td className="py-2">
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                className="w-28 rounded border px-2 py-1 text-right"
+                                value={Number(p.price ?? 0)}
+                                onChange={(e) => patchRowLocal(p._id, { price: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                onBlur={() => p._dirty && saveRow(p._id)}
+                              />
+                            </td>
+
+                            {/* STOCK solo lectura (ajuste vía modal) */}
+                            <td className="py-2">
+                              <input
+                                type="number"
+                                value={p.stock}
+                                readOnly
+                                className="w-24 rounded border px-2 py-1 bg-gray-50 text-gray-700"
+                                title="El stock se actualiza automáticamente al cobrar"
+                              />
+                            </td>
+
+                            {/* Min / Max editables */}
+                            <td className="py-2">
+                              <input
+                                type="number"
+                                min="0"
+                                className="w-20 rounded border px-2 py-1"
+                                value={Number(p.minStock ?? 0)}
+                                onChange={(e) => patchRowLocal(p._id, { minStock: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                onBlur={() => p._dirty && saveRow(p._id)}
+                              />
+                            </td>
+
+                            <td className="py-2">
+                              <input
+                                type="number"
+                                min="0"
+                                className="w-20 rounded border px-2 py-1"
+                                value={Number(p.maxStock ?? 0)}
+                                onChange={(e) => patchRowLocal(p._id, { maxStock: e.target.value === '' ? 0 : Number(e.target.value) })}
+                                onBlur={() => p._dirty && saveRow(p._id)}
+                              />
+                            </td>
+
+                            {/* Acciones: Receta / Ajustar stock / Menú */}
+                            <td className="py-2">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <button className="rounded border px-2 py-1" onClick={() => setRecipeTarget(p)}>
+                                  Receta
+                                </button>
+                                <button
+                                  className="rounded border px-2 py-1"
+                                  onClick={() => setStockTarget(p)}
+                                  title="Ajustar stock con PIN"
+                                >
+                                  Ajustar stock
+                                </button>
+
+                                <label className="inline-flex items-center gap-1 text-xs">
+                                  <input
+                                    type="checkbox"
+                                    checked={p.showInMenu !== false}
+                                    onChange={(e)=>patchRowLocal(p._id,{ showInMenu: e.target.checked })}
+                                    onBlur={()=>p._dirty && saveRow(p._id)}
+                                  />
+                                  Menú
+                                </label>
+                              </div>
+                            </td>
+                          </tr>
+
+                          {/* Fila expandible de insumos */}
+                          {openInsumos.has(p._id) && (
+                            <tr>
+                              <td colSpan={7} className="bg-gray-50 p-3">
+                                <InsumosRow p={p} />
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Modales */}
+                {recipeTarget && <RecipeModal product={recipeTarget} onClose={() => setRecipeTarget(null)} />}
+                {stockTarget && <StockModal product={stockTarget} onClose={() => setStockTarget(null)} />}
+
+              </>
+            )}    
+
+                  {tab === 'insumos' && <InventorySuppliesTab onChanged={fetchInsumos}/>}
+
     </div>
+
+
   )
 }

@@ -1,7 +1,8 @@
- // apps/api/src/routes/inventory.ts
+// apps/api/src/routes/inventory.ts
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import Product, { CATEGORIES } from '../models/Product.js';
+import InventoryItem from '../models/InventoryItem.js';
 
 const r = Router();
 
@@ -31,21 +32,126 @@ function calcBuildable(
   return { buildable: min, bottlenecks };
 }
 
+/**
+ * ✅ ALIAS INSUMOS
+ * Si este router está montado en raíz:
+ *   GET /insumos
+ * Si está montado como /inventory:
+ *   GET /inventory/insumos
+ */
+r.get('/insumos', async (_req, res) => {
+  try {
+    const items = await InventoryItem.find({ active: { $ne: false } })
+      .sort({ name: 1 })
+      .lean();
+    res.json(items);
+  } catch (err) {
+    console.error('GET /insumos error:', err);
+    res.status(500).json({ error: 'No se pudo cargar insumos' });
+  }
+});
+
+// POST /insumos  (crear)
+r.post('/insumos', async (req, res) => {
+  try {
+    const { name, unit, stockQty = 0, minStockQty = 0, avgCost = 0, category } = req.body || {};
+    if (!name) return res.status(400).json({ error: 'name requerido' });
+    if (!unit) return res.status(400).json({ error: 'unit requerido' });
+
+    const doc = await InventoryItem.create({
+      name: String(name).trim(),
+      unit: String(unit).trim(),
+      stockQty: Number(stockQty) || 0,
+      minStockQty: Number(minStockQty) || 0,
+      avgCost: Number(avgCost) || 0,
+      category: category ? String(category).trim() : undefined,
+      active: true,
+    });
+
+    res.status(201).json(doc);
+  } catch (err: any) {
+    console.error('POST /insumos error:', err);
+    res.status(500).json({ error: 'No se pudo crear insumo', details: err?.message });
+  }
+});
+
+// PUT /insumos/:id  (editar)
+r.put('/insumos/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: 'id inválido' });
+
+    const { name, unit, stockQty, minStockQty, avgCost, category, active } = req.body || {};
+    const update: any = {};
+    if (name != null) update.name = String(name).trim();
+    if (unit != null) update.unit = String(unit).trim();
+    if (stockQty != null) update.stockQty = Number(stockQty) || 0;
+    if (minStockQty != null) update.minStockQty = Number(minStockQty) || 0;
+    if (avgCost != null) update.avgCost = Number(avgCost) || 0;
+    if (category != null) update.category = String(category).trim();
+    if (active != null) update.active = Boolean(active);
+
+    const doc = await InventoryItem.findByIdAndUpdate(id, { $set: update }, { new: true });
+    if (!doc) return res.status(404).json({ error: 'Insumo no encontrado' });
+
+    res.json(doc);
+  } catch (err: any) {
+    console.error('PUT /insumos/:id error:', err);
+    res.status(500).json({ error: 'No se pudo actualizar insumo', details: err?.message });
+  }
+});
+
+// DELETE /insumos/:id  (soft delete)
+r.delete('/insumos/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: 'id inválido' });
+
+    const doc = await InventoryItem.findByIdAndUpdate(id, { $set: { active: false } }, { new: true });
+    if (!doc) return res.status(404).json({ error: 'Insumo no encontrado' });
+
+    res.json({ ok: true });
+  } catch (err: any) {
+    console.error('DELETE /insumos/:id error:', err);
+    res.status(500).json({ error: 'No se pudo eliminar insumo', details: err?.message });
+  }
+});
+
+
 /** GET /inventory/products
  *  Devuelve productos enriquecidos con:
  *  - reorder
  *  - recipeResolved: [{ productId?, name, qty, unit, linked, linkedStock, linkedMin }]
  *  - buildable y bottlenecks (alcance total por insumos linkeados)
+ *  - ingredientsResolved (insumos reales resueltos)
  */
 r.get('/products', async (_req, res) => {
   try {
     const items = await Product.find().sort({ createdAt: -1 }).lean();
 
-    // Mapa rápido de stock por _id
-    const stockMap: Record<string, number> = {};
-    for (const p of items) stockMap[String(p._id)] = Number(p.stock ?? 0);
+    // ✅ FIX: evitar truene si ingredients viene undefined en productos viejos
+    const itemIds = new Set<string>();
+    for (const p of items as any[]) {
+      const ings = Array.isArray(p?.ingredients) ? p.ingredients : [];
+      for (const ing of ings) {
+        if (ing?.itemId) itemIds.add(String(ing.itemId));
+      }
+    }
 
-    // Enriquecer cada producto con su receta resuelta
+    const invItems = itemIds.size
+      ? await InventoryItem.find({
+          _id: { $in: Array.from(itemIds).map(id => new mongoose.Types.ObjectId(id)) },
+        }).lean()
+      : [];
+
+    const itemMap: Record<string, any> = {};
+    for (const it of invItems as any[]) itemMap[String(it._id)] = it;
+
+    // Mapa rápido de stock por _id (para lógica vieja buildable en recipe)
+    const stockMap: Record<string, number> = {};
+    for (const p of items as any[]) stockMap[String(p._id)] = Number(p.stock ?? 0);
+
+    // --- Lógica vieja de recipeResolved (si aún tienes recipe con productId) ---
     const enriched = await Product.aggregate([
       { $addFields: { recipe: { $ifNull: ['$recipe', []] } } },
       { $unwind: { path: '$recipe', preserveNullAndEmptyArrays: true } },
@@ -95,24 +201,43 @@ r.get('/products', async (_req, res) => {
     ]);
 
     const byId: Record<string, any> = {};
-    for (const e of enriched) byId[String(e.product._id)] = e;
+    for (const e of enriched as any[]) byId[String(e.product._id)] = e;
 
-    const out = items.map((p) => {
+    const out = (items as any[]).map((p) => {
       const recResolved = byId[String(p._id)]?.recipeResolved || [];
+
       const { buildable, bottlenecks } = calcBuildable(
-        (p.recipe || []).map((r: any) => ({
+        (Array.isArray(p.recipe) ? p.recipe : []).map((r: any) => ({
           productId: r?.productId ? String(r.productId) : undefined,
           qty: Number(r?.qty || 0)
         })),
         stockMap
       );
 
+      const ings = Array.isArray(p?.ingredients) ? p.ingredients : [];
+
       return {
         ...p,
         reorder: Number(p.stock ?? 0) <= Number(p.minStock ?? 0),
+
+        // compatibilidad
         recipeResolved: recResolved,
         buildable,
-        bottlenecks
+        bottlenecks,
+
+        // ✅ lo que ya usas en UI (receta por insumos)
+        ingredientsResolved: ings.map((ing: any) => {
+          const it = itemMap[String(ing.itemId)];
+          return {
+            itemId: ing.itemId,
+            qty: Number(ing.qty || 0),
+            name: it?.name || "(insumo eliminado)",
+            unit: it?.unit || "",
+            stockQty: it?.stockQty ?? null,
+            minStockQty: it?.minStockQty ?? null,
+            active: it?.active ?? true,
+          };
+        }),
       };
     });
 
@@ -138,8 +263,10 @@ r.post('/products', async (req, res) => {
     minStock = 0,
     maxStock = 0,
     recipe = [],
-    showInMenu = true,            // 👈 NUEVO
+    ingredients = [],
+    showInMenu = true,
   } = req.body || {};
+
   if (!name || price == null) return res.status(400).json({ error: 'name y price son requeridos' });
   if (!CATEGORIES.includes(category)) return res.status(400).json({ error: 'Categoría inválida' });
 
@@ -150,8 +277,9 @@ r.post('/products', async (req, res) => {
     stock: Number(stock) || 0,
     minStock: Number(minStock) || 0,
     maxStock: Number(maxStock) || 0,
-    showInMenu: Boolean(showInMenu), // 👈 NUEVO
-    // Guardamos la receta tal como venga (si incluye productId, se respeta; si no, solo texto)
+    showInMenu: Boolean(showInMenu),
+
+    // compatibilidad vieja (si aún lo mandan)
     recipe: Array.isArray(recipe)
       ? recipe
           .filter(i => i?.name && i?.qty > 0)
@@ -164,18 +292,29 @@ r.post('/products', async (req, res) => {
             qty: Number(i.qty),
             unit: (i.unit ?? '').trim()
           }))
-      : []
+      : [],
+
+    // ✅ nuevo estándar: receta por insumos
+    ingredients: Array.isArray(ingredients)
+      ? ingredients
+          .filter(i => i?.itemId && i?.qty > 0)
+          .map(i => ({
+            itemId: mongoose.isValidObjectId(i.itemId) ? new mongoose.Types.ObjectId(i.itemId) : undefined,
+            qty: Number(i.qty),
+          }))
+          .filter(i => i.itemId)
+      : [],
   });
 
   res.status(201).json({ ...p.toObject(), reorder: p.stock <= p.minStock });
 });
 
-// EDICIÓN (incluye receta, min/max, nombre, precio, categoría, showInMenu)
+// EDICIÓN (incluye receta, min/max, nombre, precio, categoría, showInMenu, ingredients)
 r.put('/products/:id', async (req, res) => {
   const { id } = req.params;
   if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: 'id inválido' });
 
-  const { name, price, category, minStock, maxStock, recipe, showInMenu } = req.body || {};
+  const { name, price, category, minStock, maxStock, recipe, ingredients, showInMenu } = req.body || {};
   if (category && !CATEGORIES.includes(category)) return res.status(400).json({ error: 'Categoría inválida' });
 
   const update: any = {};
@@ -184,8 +323,22 @@ r.put('/products/:id', async (req, res) => {
   if (category != null) update.category = category;
   if (minStock != null) update.minStock = Number(minStock);
   if (maxStock != null) update.maxStock = Number(maxStock);
-  if (showInMenu != null) update.showInMenu = Boolean(showInMenu); // 👈 NUEVO
+  if (showInMenu != null) update.showInMenu = Boolean(showInMenu);
 
+  // ✅ FIX: guardar correctamente en update.ingredients
+  if (Array.isArray(ingredients)) {
+    update.ingredients = ingredients
+      .filter(i => i?.itemId && i?.qty > 0)
+      .map(i => ({
+        itemId: mongoose.isValidObjectId(i.itemId)
+          ? new mongoose.Types.ObjectId(i.itemId)
+          : undefined,
+        qty: Number(i.qty),
+      }))
+      .filter(i => i.itemId);
+  }
+
+  // compatibilidad vieja
   if (Array.isArray(recipe)) {
     update.recipe = recipe
       .filter(i => i?.name && i?.qty > 0)
@@ -243,15 +396,14 @@ r.delete('/products/:id', async (req, res) => {
     res.status(500).json({ error: 'No se pudo eliminar el producto' });
   }
 });
+
 r.get('/low-stock/export', async (_req, res) => {
   try {
     const items = await Product.find({ $expr: { $lte: ['$stock', '$minStock'] } })
       .sort({ stock: 1, name: 1 })
       .lean();
 
-    const headers = [
-      'Producto','Categoría','Precio','Stock','Mínimo','Máximo','Falta para mín.'
-    ];
+    const headers = ['Producto','Categoría','Precio','Stock','Mínimo','Máximo','Falta para mín.'];
     const rows = items.map(p => ([
       String(p.name || ''),
       String(p.category || ''),
@@ -266,15 +418,13 @@ r.get('/low-stock/export', async (_req, res) => {
       const s = String(v ?? '');
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    // (opcional) fuerza separador para Excel: 'sep=,' en la primera línea
+
     const csvBody = [headers, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
     const csv = `sep=,\r\n${csvBody}`;
 
     const d = new Date();
-    const fname =
-      `reorden-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.csv`;
+    const fname = `reorden-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.csv`;
 
-    // 👇 BOM UTF-8 para que Excel interprete correctamente acentos
     const bom = Buffer.from([0xEF, 0xBB, 0xBF]);
     const body = Buffer.concat([bom, Buffer.from(csv, 'utf8')]);
 
@@ -286,6 +436,5 @@ r.get('/low-stock/export', async (_req, res) => {
     res.status(500).json({ error: 'No se pudo generar el CSV' });
   }
 });
-
 
 export default r;

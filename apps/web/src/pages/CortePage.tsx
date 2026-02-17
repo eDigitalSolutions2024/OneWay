@@ -321,6 +321,26 @@ export default function CortePage() {
     setGastos([]);
   }
 
+  useEffect(() => {
+    const onRefresh = () => {
+      reloadSession();
+      loadDaily();
+      loadExternalExpenses();
+    };
+
+    window.addEventListener("corte:refresh", onRefresh as any);
+    return () => window.removeEventListener("corte:refresh", onRefresh as any);
+  }, [extDate, from, to, current?._id]); // deps seguras
+
+  useEffect(() => {
+    if (!current) {
+      setStartBills(mkItems(DENOMS.billetes));
+      setStartCoins(mkItems(DENOMS.monedas));
+    }
+  }, [current]);
+
+
+
   // ✅ Fallback: calcular summary desde /orders (FIX: ya no usa solo subtotal)
   async function computeSummaryFallback(sessionOpenedAtISO: string): Promise<Summary> {
     try {
@@ -566,17 +586,38 @@ export default function CortePage() {
     w.document.close();
   }
 
+  function resetInicio() {
+    setStartBills(mkItems(DENOMS.billetes));
+    setStartCoins(mkItems(DENOMS.monedas));
+  }
+
+
   function printTicket() {
     if (!current?.totals) return;
+
     printTicketFromSession(current);
-    const tick = setInterval(() => {
-      // @ts-ignore
-      if (window && (window as any).PRINT?.closed) {
-        clearInterval(tick);
-        reloadSession();
-      }
-    }, 300);
+
+    setTimeout(() => {
+      // ✅ volver a pantalla de inicio
+      setCurrent(null);
+      setSummary(null);
+
+      // ✅ limpiar inputs del INICIO (que se queden en 0)
+      resetInicio();
+
+      // (opcional) limpiar también cierre por si acaso
+      setCloseBills(mkItems(DENOMS.billetes));
+      setCloseCoins(mkItems(DENOMS.monedas));
+      setDeclaredCard(0);
+      setDeclaredTransfer(0);
+
+      // opcional: refrescar tablas
+      loadDaily();
+      loadExternalExpenses();
+    }, 400);
   }
+
+
 
   async function reprintForDay(day: string) {
     const sessAny = await getJSON<any>([
@@ -641,11 +682,11 @@ export default function CortePage() {
       {/* SIN TURNO: Inicio de día */}
       {!current && (
         <>
-          <div className="rounded-2xl bg-white p-4 shadow">
+          {/*<div className="rounded-2xl bg-white p-4 shadow">
             <div className="text-sm text-gray-600">Inicio de día (calculado a partir del conteo):</div>
             <div className="text-xl font-semibold">{fmt(startTotal)}</div>
             <div className="text-xs text-gray-500 mt-1">* Ya no es necesario escribirlo manualmente.</div>
-          </div>
+          </div>*/}
 
           <div className="rounded-2xl bg-white p-4 shadow">
             <h3 className="mb-3 text-lg font-semibold">Conteo de caja - Inicio</h3>
@@ -856,7 +897,7 @@ export default function CortePage() {
               </div>
             </div>
 
-            <div className="mt-4 rounded-lg border bg-gray-50 p-3 text-sm">
+            {/*<div className="mt-4 rounded-lg border bg-gray-50 p-3 text-sm">
               <div className="grid gap-1 sm:grid-cols-2">
                 <div>
                   Inicio de caja: <b>{fmt(opening)}</b>
@@ -877,7 +918,7 @@ export default function CortePage() {
               <div className={`mt-2 ${diff === 0 ? "text-green-700" : "text-red-700"} font-bold`}>
                 Diferencia: {fmt(diff)}
               </div>
-            </div>
+            </div>*/}
 
             <div className="mt-4 flex gap-2">
               <button onClick={closeShift} className="rounded-2xl bg-black px-4 py-2 font-semibold text-white hover:opacity-90">
@@ -903,14 +944,14 @@ export default function CortePage() {
             <div className="text-lg font-semibold">Turno cerrado</div>
             <div>Apertura: {new Date(current.openedAt).toLocaleString()}</div>
             <div>Cierre: {current.closedAt ? new Date(current.closedAt).toLocaleString() : "-"}</div>
-            <div className="mt-2">
+            {/*<div className="mt-2">
               Total ventas: <b>{fmt(current.totals?.gross || 0)}</b>
             </div>
             <div className="text-sm">
               Efectivo: {fmt(current.totals?.byMethod.efectivo || 0)} · Tarjeta:{" "}
               {fmt(current.totals?.byMethod.tarjeta || 0)} · Transferencia:{" "}
               {fmt(current.totals?.byMethod.transferencia || 0)}
-            </div>
+            </div>*/}
           </div>
 
           <button onClick={printTicket} className="rounded-2xl bg-gray-900 px-4 py-2 font-semibold text-white">

@@ -142,6 +142,19 @@ function StaffApp() {
   const [currentTable, setCurrentTable] = useState<Table | undefined>();
   const [menu, setMenu] = useState<any[]>([]);
 
+  // ✅ Listener global para cambiar de tab desde cualquier componente
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ev = e as CustomEvent<Tab>;
+      if (!ev.detail) return;
+      setTab(ev.detail);
+    };
+
+    window.addEventListener("tab:change", handler);
+    return () => window.removeEventListener("tab:change", handler);
+  }, []);
+
+
 
 
   // ✅ Vincular usuario por QR (POS)
