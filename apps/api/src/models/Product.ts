@@ -1,4 +1,3 @@
-import { required } from 'joi';
 import { Schema, model } from 'mongoose';
 
 export const CATEGORIES = ['Bebidas', 'Desayunos', 'Comidas', 'Postres', 'General'] as const;
@@ -33,11 +32,8 @@ const recipeItemSchema = new Schema(
 
 const ingredientLineSchema = new Schema(
   {
-    itemId: {
-      type: Schema.Types.ObjectId,
-      ref: "InventoryItem",
-      required: true
-    },
+    itemId: { type: Schema.Types.ObjectId, ref: "InventoryItem", required: true },
+    qty: { type: Number, required: true, min: 0.0001 },
   },
   { _id: false}
 );
@@ -55,7 +51,7 @@ const productSchema = new Schema({
   modifiers: [modifier],
   // Receta (para “consumibles”, futura salida de insumos)
   recipe: { type: [recipeItemSchema], default: [] },
-  imgredients: { type: [ingredientLineSchema], default: [] },
+  ingredients: { type: [ingredientLineSchema], default: [] },
 
   showInMenu: { type: Boolean, default: true },   // 👈 NUEVO
   printerGroup: { type: String, enum: ['COCINA','BAR','NONE'], default: 'COCINA' }

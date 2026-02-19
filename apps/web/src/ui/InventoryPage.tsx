@@ -1,6 +1,7 @@
 // apps/web/src/pages/InventoryPage.tsx
 import React, { useEffect, useMemo,  useRef, useState } from 'react'
 import InventorySuppliesTab from './InventorySuppliesTab'
+import InventoryEntriesTab from '../pages/InventoryEntriesTab'
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 const CATEGORIES = ['Bebidas', 'Desayunos', 'Comidas', 'Postres', 'General'] as const
@@ -55,7 +56,7 @@ type SortKey = 'name' | 'category' | 'price' | 'stock' | 'minStock' | 'maxStock'
 
 export default function InventoryPage() {
   const [list, setList] = useState<Product[]>([])
-  const [tab, setTab] = useState<'productos' | 'insumos'>('productos')
+  const [tab, setTab] = useState<'productos' | 'insumos' | 'entradas'>('productos')
   const [loading, setLoading] = useState(false)
 
   // form alta
@@ -593,7 +594,7 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
                 value={pin}
                 onChange={e => setPin(e.target.value)}
               />
-              <div className="text-xs text-gray-500 mt-1">Usa {ADMIN_PIN} por ahora.</div>
+              {/*<div className="text-xs text-gray-500 mt-1">Usa {ADMIN_PIN} por ahora.</div>*/}
             </div>
             <div>
               <label className="text-xs text-gray-600">Nuevo stock absoluto</label>
@@ -703,7 +704,20 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
               >
                 Insumos
               </button>
+
+              <button 
+                type="button" 
+                className={`rounded-lg border px-3 py-2 text-sm 
+                  ${tab === 'entradas' ? 'bg-black text-white' : 'bg-white'
+                }`} 
+                onClick={() => setTab('entradas')}>
+                  Entradas
+              </button>
+
             </div>
+
+            
+
 
             {tab === 'productos' && (
               <>
@@ -1031,6 +1045,8 @@ function RecipeModal({ product, onClose }: { product: Product, onClose: () => vo
             )}    
 
                   {tab === 'insumos' && <InventorySuppliesTab onChanged={fetchInsumos}/>}
+
+                  {tab === 'entradas' && <InventoryEntriesTab onChanged={fetchInsumos} />}
 
     </div>
 

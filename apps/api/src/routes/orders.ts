@@ -7,6 +7,7 @@ import PDFDocument from 'pdfkit'
 import printer from 'pdf-to-printer'
 import { execFile } from 'child_process'
 import { consumeInventoryForOrder } from '../utils/inventory.js'
+import { consumeSuppliesForOrder } from '../utils/supplies.js'
 
 import OrderModel from '../models/Order.js'
 import TableModel from '../models/Table.js'
@@ -1088,6 +1089,12 @@ try {
       await consumeInventoryForOrder(String(order._id))
     } catch (e) {
       console.error('[INVENTORY] consumeInventoryForOrder falló:', (e as any)?.message)
+    }
+
+    try {
+      await consumeSuppliesForOrder(String(order._id));
+    } catch (e: any) {
+      console.error("[SUPPLIES] consumeSuppliesForOrder falló:", e?.message);
     }
 
     // Abrir cajón **solo** si hubo efectivo y la env lo permite

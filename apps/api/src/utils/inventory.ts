@@ -13,7 +13,8 @@ import Product from "../models/Product.js";
 export async function consumeInventoryForOrder(orderId: string) {
   const order = await Order.findById(orderId).lean();
   if (!order) return { ok: false, reason: "order-not-found" };
-  if ((order as any).inventoryDone) return { ok: true, skipped: true };
+  if ((order as any).inventoryDoneProducts) return { ok: true, skipped: true };
+
 
   const bulkOps: any[] = [];
   const movements: Array<{
@@ -95,16 +96,13 @@ export async function consumeInventoryForOrder(orderId: string) {
   }
 
   await Order.updateOne(
-    { _id: orderId },
+    { _id: orderId, inventoryDoneProducts: { $ne: true } },
     {
-      $set: { inventoryDone: true },
-      $push: {
-        inventoryMovements: {
-          $each: movements.map(m => ({ ...m, at: new Date() })),
-        },
-      },
+      $set: { inventoryDoneProducts: true },
+      $push: { inventoryMovements: { $each: movements.map(m => ({ ...m, at: new Date() })) } },
     }
   );
+
 
   return { ok: true, affected: movements.length };
 }

@@ -3,6 +3,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import Product, { CATEGORIES } from '../models/Product.js';
 import InventoryItem from '../models/InventoryItem.js';
+import InventoryMovement from '../models/InventoryMovement.js';
 
 const r = Router();
 
@@ -75,13 +76,16 @@ r.post('/insumos', async (req, res) => {
   }
 });
 
-// PUT /insumos/:id  (editar)
+
+// PUT /insumos/:id  (editar)  ✅ con PIN
 r.put('/insumos/:id', async (req, res) => {
   try {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: 'id inválido' });
 
-    const { name, unit, stockQty, minStockQty, avgCost, category, active } = req.body || {};
+    const { pin, name, unit, stockQty, minStockQty, avgCost, category, active } = req.body || {};
+    if (pin !== ADMIN_PIN) return res.status(403).json({ error: 'PIN inválido' });
+
     const update: any = {};
     if (name != null) update.name = String(name).trim();
     if (unit != null) update.unit = String(unit).trim();
@@ -101,11 +105,15 @@ r.put('/insumos/:id', async (req, res) => {
   }
 });
 
-// DELETE /insumos/:id  (soft delete)
+
+// DELETE /insumos/:id  (soft delete) ✅ con PIN
 r.delete('/insumos/:id', async (req, res) => {
   try {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: 'id inválido' });
+
+    const { pin } = req.body || {};
+    if (pin !== ADMIN_PIN) return res.status(403).json({ error: 'PIN inválido' });
 
     const doc = await InventoryItem.findByIdAndUpdate(id, { $set: { active: false } }, { new: true });
     if (!doc) return res.status(404).json({ error: 'Insumo no encontrado' });
@@ -117,6 +125,180 @@ r.delete('/insumos/:id', async (req, res) => {
   }
 });
 
+
+// ✅ POST /insumos/entry  (entrada a almacén de insumos)
+// Body:
+// {
+//   entries: [{ itemId: "...", qty: 2.5, unitCost: 35.0 }],
+//   ref?: "Factura 123",
+//   by?: "admin"
+// }
+r.post('/insumos/entry', async (req, res) => {
+  try {
+    const { entries, ref = '', by = '' } = req.body || {};
+
+    if (!Array.isArray(entries) || entries.length === 0) {
+      return res.status(400).json({ error: 'entries requerido (array no vacío)' });
+    }
+
+    // Validación + normalización
+    const norm = entries.map((e: any, idx: number) => {
+      const itemId = String(e?.itemId || '');
+      const qty = Number(e?.qty);
+      const unitCost = Number(e?.unitCost);
+
+      if (!mongoose.isValidObjectId(itemId)) {
+        throw new Error(`itemId inválido en idx=${idx}`);
+      }
+      if (!Number.isFinite(qty) || qty <= 0) {
+        throw new Error(`qty inválida en idx=${idx}`);
+      }
+      if (!Number.isFinite(unitCost) || unitCost < 0) {
+        throw new Error(`unitCost inválido en idx=${idx}`);
+      }
+
+      return {
+        itemId: new mongoose.Types.ObjectId(itemId),
+        qty,
+        unitCost,
+      };
+    });
+
+    // ✅ Bulk update ATÓMICO por item usando pipeline de update
+    // newStock = stockQty + qty
+    // newAvg = (oldStock*oldAvg + qty*unitCost) / newStock
+    const bulkOps = norm.map((e) => ({
+      updateOne: {
+        filter: { _id: e.itemId, active: { $ne: false } },
+        update: [
+          {
+            $set: {
+              stockQty: {
+                $max: [0, { $add: ['$stockQty', e.qty] }],
+              },
+              avgCost: {
+                $let: {
+                  vars: {
+                    oldStock: { $ifNull: ['$stockQty', 0] },
+                    oldAvg: { $ifNull: ['$avgCost', 0] },
+                    inQty: e.qty,
+                    inCost: e.unitCost,
+                  },
+                  in: {
+                    $let: {
+                      vars: {
+                        newStock: { $add: ['$$oldStock', '$$inQty'] },
+                        weightedSum: {
+                          $add: [
+                            { $multiply: ['$$oldStock', '$$oldAvg'] },
+                            { $multiply: ['$$inQty', '$$inCost'] },
+                          ],
+                        },
+                      },
+                      in: {
+                        $cond: [
+                          { $gt: ['$$newStock', 0] },
+                          { $divide: ['$$weightedSum', '$$newStock'] },
+                          '$$oldAvg',
+                        ],
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    }));
+
+    const wr = await InventoryItem.bulkWrite(bulkOps, { ordered: false });
+
+    // 🔎 Traer docs actualizados para responder al frontend
+    const ids = norm.map((e) => e.itemId);
+    const updated = await InventoryItem.find({ _id: { $in: ids } })
+      .select({ name: 1, unit: 1, stockQty: 1, avgCost: 1, minStockQty: 1, active: 1 })
+      .lean();
+
+    // ✅ Guardar movimientos (kardex)
+    // qty positiva porque es entrada; type = "in"
+    const movs = norm.map((e) => ({
+      itemId: e.itemId,
+      type: 'in',
+      qty: e.qty,
+      unitCost: e.unitCost,
+      subtotal: +(e.qty * e.unitCost).toFixed(2),
+      ref: String(ref || ''),
+      by: String(by || ''),
+      at: new Date(),
+    }));
+
+    try {
+      await InventoryMovement.insertMany(movs, { ordered: false });
+    } catch (e: any) {
+      // No bloqueamos la operación por el historial
+      console.error('[ENTRY] insertMany InventoryMovement falló:', e?.message);
+    }
+
+    return res.json({
+      ok: true,
+      write: {
+        matched: wr.matchedCount,
+        modified: wr.modifiedCount,
+      },
+      updated,
+    });
+  } catch (err: any) {
+    console.error('POST /inventory/insumos/entry error:', err);
+    return res.status(500).json({
+      error: 'No se pudo registrar la entrada',
+      details: err?.message,
+    });
+  }
+});
+
+// ✅ GET /insumos/entries  (historial de entradas)
+r.get('/insumos/entries', async (req, res) => {
+  try {
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit || 50)));
+
+    const movs = await InventoryMovement.find({ type: 'in' })
+      .sort({ at: -1 })
+      .limit(limit)
+      .lean();
+
+    const ids = [...new Set(movs.map((m: any) => String(m.itemId)))].filter(id =>
+      mongoose.isValidObjectId(id)
+    );
+
+    const items = ids.length
+      ? await InventoryItem.find({ _id: { $in: ids.map(id => new mongoose.Types.ObjectId(id)) } })
+          .select({ name: 1, unit: 1 })
+          .lean()
+      : [];
+
+    const map: Record<string, any> = {};
+    for (const it of items as any[]) map[String(it._id)] = it;
+
+    const out = movs.map((m: any) => ({
+      _id: m._id,
+      itemId: m.itemId,
+      name: map[String(m.itemId)]?.name || '(insumo eliminado)',
+      unit: map[String(m.itemId)]?.unit || '',
+      qty: Number(m.qty || 0),
+      unitCost: Number(m.unitCost || 0), // 👈 si tu schema lo guarda
+      subtotal: Number(m.subtotal || 0),
+      ref: m.ref || '',
+      by: m.by || '',
+      at: m.at,
+    }));
+
+    res.json(out);
+  } catch (err: any) {
+    console.error('GET /inventory/insumos/entries error:', err);
+    res.status(500).json({ error: 'No se pudo cargar historial de entradas', details: err?.message });
+  }
+});
 
 /** GET /inventory/products
  *  Devuelve productos enriquecidos con:

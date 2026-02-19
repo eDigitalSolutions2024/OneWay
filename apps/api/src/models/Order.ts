@@ -66,16 +66,28 @@ const orderSchema = new Schema(
 
     paidAt: { type: Date },
 
-    // =========================
-    //  INVENTARIO (NUEVO)
-    // =========================
-    inventoryDone: { type: Boolean, default: false },
+    // ✅ nuevo: por separado
+    inventoryDoneProducts: { type: Boolean, default: false },
+    inventoryDoneSupplies: { type: Boolean, default: false },
+
     inventoryMovements: {
       type: [
         {
           product: String,     // nombre del platillo vendido
           ingredient: String,  // si se descontó ingrediente por receta
           qty: Number,         // negativo en consumo (ej. -2)
+          at: Date,
+        },
+      ],
+      default: [],
+    },
+
+    suppliesMovements: {
+      type: [
+        {
+          itemId: { type: Schema.Types.ObjectId, ref: "InventoryItem" },
+          itemName: String,
+          qty: Number, // negativo en consumo
           at: Date,
         },
       ],
@@ -89,6 +101,7 @@ const orderSchema = new Schema(
 
 orderSchema.index({ status: 1, paidAt: 1 })
 orderSchema.index({ 'payments.method': 1, 'payments.paidAt': 1 })
-orderSchema.index({ inventoryDone: 1 }) // útil para rescates y auditoría
+orderSchema.index({ inventoryDoneProducts: 1 })
+orderSchema.index({ inventoryDoneSupplies: 1 })
 
 export default model('Order', orderSchema)

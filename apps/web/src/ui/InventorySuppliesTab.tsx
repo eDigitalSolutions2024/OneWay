@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 
 const API_BASE = (import.meta as any).env?.VITE_API_URL || "http://localhost:4000";
-// Si tu backend está montado en /inventory, usa esto:
-// const INSUMOS_URL = `${API_BASE}/inventory/insumos`;
 const INSUMOS_URL = `${API_BASE}/inventory/insumos`;
 
 type Supply = {
@@ -20,10 +18,65 @@ function supplyReorder(s: Supply) {
   return (s.stockQty ?? 0) <= (s.minStockQty ?? 0);
 }
 
+type PinMode = "edit" | "delete";
+
+function PinModal({
+  title,
+  onClose,
+  onConfirm,
+}: {
+  title: string;
+  onClose: () => void;
+  onConfirm: (pin: string) => void;
+}) {
+  const [pin, setPin] = useState("");
+
+  function confirm() {
+    if (!pin) return alert("Ingresa el PIN de administrador");
+    onConfirm(pin);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div className="w-full max-w-md rounded-2xl bg-white p-4 shadow-xl">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-lg font-semibold">{title}</h3>
+          <button className="btn-ghost" onClick={onClose}>
+            Cerrar
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs text-gray-600">PIN de administrador</label>
+            <input
+              type="password"
+              className="mt-1 w-full rounded border p-2"
+              placeholder="****"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              autoFocus
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex justify-end gap-2">
+          <button className="btn-ghost" onClick={onClose}>
+            Cancelar
+          </button>
+          <button className="btn btn-primary" onClick={confirm}>
+            Continuar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function InventorySuppliesTab({
   onChanged,
 }: {
-  onChanged?: () => void; // ✅ para avisarle al InventoryPage que refresque
+  onChanged?: () => void;
 }) {
   const [loading, setLoading] = useState(false);
   const [supplies, setSupplies] = useState<Supply[]>([]);
@@ -41,6 +94,11 @@ export default function InventorySuppliesTab({
     minStockQty: "0",
     avgCost: "0",
   });
+
+  // ✅ PIN gating
+  const [pinTarget, setPinTarget] = useState<Supply | null>(null);
+  const [pinMode, setPinMode] = useState<PinMode>("edit");
+  const [pinValue, setPinValue] = useState<string>("");
 
   async function fetchSupplies() {
     setLoading(true);
@@ -78,11 +136,36 @@ export default function InventorySuppliesTab({
     setForm({ name: "", unit: "g", stockQty: "0", minStockQty: "0", avgCost: "0" });
   }
 
+  function closePin() {
+    setPinTarget(null);
+    setPinValue("");
+  }
+
+  function requestPin(mode: PinMode, s: Supply) {
+    setPinMode(mode);
+    setPinTarget(s);
+    setPinValue(""); // se llena al confirmar
+  }
+
+  function beginEditWithPin(s: Supply, pin: string) {
+    setPinValue(pin);
+    setEdit(s);
+    setForm({
+      name: s.name,
+      unit: s.unit,
+      stockQty: String(s.stockQty ?? 0),
+      minStockQty: String(s.minStockQty ?? 0),
+      avgCost: String(s.avgCost ?? 0),
+    });
+  }
+
   async function submit() {
     const nm = form.name.trim();
     if (!nm) return alert("Nombre requerido");
 
-    const payload = {
+    const isEdit = !!edit;
+
+    const payload: any = {
       name: nm,
       unit: form.unit || "g",
       stockQty: Number(form.stockQty || 0),
@@ -91,9 +174,15 @@ export default function InventorySuppliesTab({
       active: true,
     };
 
+    // ✅ si es edición, requiere PIN
+    if (isEdit) {
+      if (!pinValue) return alert("Falta PIN de administrador (vuelve a editar)");
+      payload.pin = pinValue;
+    }
+
     try {
-      const url = edit ? `${INSUMOS_URL}/${edit._id}` : INSUMOS_URL;
-      const method = edit ? "PUT" : "POST";
+      const url = isEdit ? `${INSUMOS_URL}/${edit!._id}` : INSUMOS_URL;
+      const method = isEdit ? "PUT" : "POST";
 
       const r = await fetch(url, {
         method,
@@ -109,24 +198,24 @@ export default function InventorySuppliesTab({
         return;
       }
 
-      // ✅ refrescar desde DB
       await fetchSupplies();
-
-      // ✅ avisar al InventoryPage para que refresque su lista (para el modal receta)
       onChanged?.();
-
       resetForm();
+      setPinValue(""); // ✅ limpiar pin después de guardar
     } catch (e) {
       console.error(e);
       alert("Error guardando insumo");
     }
   }
 
-  async function remove(id: string, name: string) {
-    if (!confirm(`¿Eliminar "${name}"?`)) return;
-
+  async function removeWithPin(id: string, name: string, pin: string) {
     try {
-      const r = await fetch(`${INSUMOS_URL}/${id}`, { method: "DELETE" });
+      const r = await fetch(`${INSUMOS_URL}/${id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+
       const data = await r.json().catch(() => null);
 
       if (!r.ok) {
@@ -137,6 +226,12 @@ export default function InventorySuppliesTab({
 
       await fetchSupplies();
       onChanged?.();
+
+      // si estabas editando ese insumo, resetea
+      if (edit?._id === id) {
+        resetForm();
+        setPinValue("");
+      }
     } catch (e) {
       console.error(e);
       alert("Error eliminando insumo");
@@ -156,7 +251,14 @@ export default function InventorySuppliesTab({
     <div className="rounded-2xl border bg-white p-4">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-lg font-semibold">Insumos</h3>
-        <button type="button" className="btn btn-primary" onClick={resetForm}>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            resetForm();
+            setPinValue("");
+          }}
+        >
           + Nuevo insumo
         </button>
       </div>
@@ -183,6 +285,12 @@ export default function InventorySuppliesTab({
       {/* Form */}
       <div className="mb-5 rounded-xl border p-3">
         <div className="mb-2 text-sm font-semibold">{edit ? `Editar: ${edit.name}` : "Nuevo insumo"}</div>
+
+        {edit && (
+          <div className="mb-2 text-xs text-gray-500">
+            * Esta edición requiere PIN. (Se pidió al presionar “Editar”.)
+          </div>
+        )}
 
         <div className="grid gap-2 md:grid-cols-12 items-end">
           <div className="md:col-span-4">
@@ -247,7 +355,14 @@ export default function InventorySuppliesTab({
             </button>
 
             {edit && (
-              <button type="button" className="btn btn-ghost" onClick={resetForm}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  resetForm();
+                  setPinValue("");
+                }}
+              >
                 Cancelar
               </button>
             )}
@@ -297,23 +412,17 @@ export default function InventorySuppliesTab({
                   <div className="flex flex-wrap gap-2">
                     <button
                       className="rounded border px-2 py-1"
-                      onClick={() => {
-                        setEdit(s);
-                        setForm({
-                          name: s.name,
-                          unit: s.unit,
-                          stockQty: String(s.stockQty ?? 0),
-                          minStockQty: String(s.minStockQty ?? 0),
-                          avgCost: String(s.avgCost ?? 0),
-                        });
-                      }}
+                      onClick={() => requestPin("edit", s)}
                     >
                       Editar
                     </button>
 
                     <button
                       className="rounded border px-2 py-1 text-red-600"
-                      onClick={() => remove(s._id, s.name)}
+                      onClick={() => {
+                        if (!confirm(`¿Eliminar "${s.name}"?`)) return;
+                        requestPin("delete", s);
+                      }}
                     >
                       Eliminar
                     </button>
@@ -324,6 +433,33 @@ export default function InventorySuppliesTab({
           </tbody>
         </table>
       </div>
+
+      {/* ✅ Modal PIN */}
+      {pinTarget && (
+        <PinModal
+          title={
+            pinMode === "edit"
+              ? `PIN de administrador — Editar: ${pinTarget.name}`
+              : `PIN de administrador — Eliminar: ${pinTarget.name}`
+          }
+          onClose={closePin}
+          onConfirm={(pin) => {
+            const t = pinTarget;
+            const mode = pinMode;
+            closePin();
+
+            if (!t) return;
+
+            if (mode === "edit") {
+              // abre edición solo si pin ok (backend lo validará al guardar)
+              beginEditWithPin(t, pin);
+            } else {
+              // eliminar con pin
+              removeWithPin(t._id, t.name, pin);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
