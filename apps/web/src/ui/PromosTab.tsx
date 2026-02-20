@@ -1,6 +1,6 @@
 // apps/web/src/ui/PromosTab.tsx
 import React, { useEffect, useMemo, useState } from "react";
-
+import AppMenuSection from "./AppMenuSection";
 type Promo = {
   _id: string;
   title: string;
@@ -570,6 +570,9 @@ export default function PromosTab() {
           </div>
         )}
       </div>
+
+      
+<AppMenuSection />
     </section>
   );
 }

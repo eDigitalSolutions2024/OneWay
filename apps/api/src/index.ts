@@ -19,14 +19,14 @@ import orderRoutes from './routes/orders';
 import inventoryRoutes from './routes/inventory';
 import customerRoutes from './routes/customers';
 import cashSessionsRouter from './routes/cashSessions'; // rutas de corte
-import devicesRouter from "./routes/devices.js"; // <- .js
-import cleanupRoutes from './routes/cleanup.js'
-import reportsRoutes from './routes/reports.js';
-import externalExpenses from "./routes/external-expenses.js";
+import devicesRouter from "./routes/devices"; // <- .js
+import cleanupRoutes from './routes/cleanup'
+import reportsRoutes from './routes/reports';
+import externalExpenses from "./routes/external-expenses";
 import promosRoutes from "./routes/promos";
 import uploadsRoutes from "./routes/uploads";
 import pointsRoutes from "./routes/points";
-
+import appMenu from "./routes/appMenu";
 
 const app = express();
 
@@ -113,6 +113,8 @@ if (APP_MODE !== "bridge") {
 }
 
 app.use('/api/promos', promosRoutes);
+app.use("/api/app-menu", appMenu);
+
 
 // ✅ Arranque
 app.listen(PORT, HOST, () => {
