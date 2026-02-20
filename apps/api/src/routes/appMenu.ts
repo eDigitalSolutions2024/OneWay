@@ -1,19 +1,14 @@
 import { Router } from "express";
-import AppMenuItem from "../models/AppMenuItem";
+import { AppMenuItemModel } from "../models/AppMenuItem.js";
 
 const r = Router();
 
-/**
- * GET /api/app-menu
- * - público (para la app)
- * - soporta ?active=true|false, ?q=texto, ?category=...
- */
 r.get("/", async (req, res) => {
-  const { q = "", category = "", active } = req.query as any;
+  const AppMenuItem = AppMenuItemModel();
 
+  const { q = "", category = "", active } = req.query as any;
   const filter: any = {};
 
-  // active default: true si no viene
   if (active === "false") filter.active = false;
   else if (active === "true" || active == null) filter.active = true;
 
@@ -36,34 +31,22 @@ r.get("/", async (req, res) => {
   res.json(items);
 });
 
-/**
- * POST /api/app-menu
- * - protegido con x-api-key (igual que promos)
- */
 r.post("/", async (req, res) => {
+  const AppMenuItem = AppMenuItemModel();
   const item = await AppMenuItem.create(req.body);
   res.status(201).json(item);
 });
 
-/**
- * PUT /api/app-menu/:id
- */
 r.put("/:id", async (req, res) => {
-  const { id } = req.params;
-  const updated = await AppMenuItem.findByIdAndUpdate(id, req.body, {
-    new: true,
-  });
+  const AppMenuItem = AppMenuItemModel();
+  const updated = await AppMenuItem.findByIdAndUpdate(req.params.id, req.body, { new: true });
   if (!updated) return res.status(404).json({ error: "NOT_FOUND" });
   res.json(updated);
 });
 
-/**
- * DELETE /api/app-menu/:id
- * (puedes hacerlo soft-delete si prefieres, pero aquí lo borra)
- */
 r.delete("/:id", async (req, res) => {
-  const { id } = req.params;
-  const deleted = await AppMenuItem.findByIdAndDelete(id);
+  const AppMenuItem = AppMenuItemModel();
+  const deleted = await AppMenuItem.findByIdAndDelete(req.params.id);
   if (!deleted) return res.status(404).json({ error: "NOT_FOUND" });
   res.json({ ok: true });
 });
