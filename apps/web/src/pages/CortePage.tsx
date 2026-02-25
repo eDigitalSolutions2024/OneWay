@@ -710,7 +710,7 @@ export default function CortePage() {
       {/* TURNO ABIERTO */}
       {current && current.status === "open" && (
         <>
-          <div className="rounded-2xl bg-white p-4 shadow">
+          {/*<div className="rounded-2xl bg-white p-4 shadow">
             <div className="text-sm text-gray-600">Totales acumulados del turno</div>
             <div className="mt-1 text-xl font-semibold">TOTAL VENTA: {fmt(summary?.gross || 0)}</div>
             <div className="mt-2 grid gap-2 sm:grid-cols-3 text-sm">
@@ -725,7 +725,7 @@ export default function CortePage() {
                 Transferencia: <b>{fmt(summary?.byMethod.transferencia || 0)}</b>
               </div>
             </div>
-          </div>
+          </div>*/}
 
           <div className="rounded-2xl bg-white p-4 shadow">
             <h3 className="mb-3 text-lg font-semibold">Corte de turno (calculado a partir del conteo)</h3>

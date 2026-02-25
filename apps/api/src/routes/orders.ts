@@ -144,7 +144,7 @@ function isDrinkItem(it: any) {
 function compactItemsForKitchen(items: any[]) {
   const map = new Map<string, number>()
   for (const it of items || []) {
-    const key = String(it.nameSnapshot || 'Producto').trim()
+    const key = `${String(it.nameSnapshot || 'Producto').trim()}|${String(it.milkType || '').trim()}`
     const qty = Number(it.qty || 1)
     map.set(key, (map.get(key) || 0) + qty)
   }
@@ -570,6 +570,13 @@ async function buildKitchenTicket80mm(
 
   doc.font('Helvetica').fontSize(normalFont)
 
+  function splitMilkFromName(rawName: string) {
+    const s = String(rawName || "").trim();
+    const m = s.match(/^(.*?)\|([^|]+)\|?$/); // captura "nombre" y "milk"
+    if (m) return { cleanName: m[1].trim(), milkFromName: m[2].trim() };
+    return { cleanName: s, milkFromName: "" };
+  }
+
   if (anyItemHasNote) {
     for (const it of srcItems || []) {
       const qty = Number(it.qty || 1)
@@ -577,12 +584,22 @@ async function buildKitchenTicket80mm(
       doc.text(String(qty), MARGIN_X, doc.y, { width: COL_QTY_W })
       doc.text(name, MARGIN_X + COL_QTY_W, doc.y, { width: PAGE_W - MARGIN_X * 2 - COL_QTY_W })
       doc.moveDown(0.05)
-      const n = (it?.notes || '').trim()
+      const n = (it?.notes || '').trim();
+      const milk = String(it?.milkType || '').trim();
+
+      if (milk) {
+        doc.font('Helvetica-Oblique').fontSize(smallFont).text(`Leche: ${milk}`, MARGIN_X + COL_QTY_W, doc.y, {
+          width: PAGE_W - MARGIN_X * 2 - COL_QTY_W
+        });
+        doc.font('Helvetica').fontSize(normalFont);
+        doc.moveDown(0.05);
+      }
+
       if (n) {
         doc.font('Helvetica-Oblique').fontSize(smallFont).text(`Nota: ${n}`, MARGIN_X + COL_QTY_W, doc.y, {
           width: PAGE_W - MARGIN_X * 2 - COL_QTY_W
-        })
-        doc.font('Helvetica').fontSize(normalFont)
+        });
+        doc.font('Helvetica').fontSize(normalFont);
       }
       doc.moveDown(0.2)
     }
@@ -590,8 +607,21 @@ async function buildKitchenTicket80mm(
     const compact = compactItemsForKitchen(srcItems)
     for (const row of compact) {
       doc.text(String(row.qty), MARGIN_X, doc.y, { width: COL_QTY_W })
-      doc.text(row.name, MARGIN_X + COL_QTY_W, doc.y, { width: PAGE_W - MARGIN_X * 2 - COL_QTY_W })
-      doc.moveDown(0.1)
+      const { cleanName, milkFromName } = splitMilkFromName(row.name);
+
+      doc.text(cleanName, MARGIN_X + COL_QTY_W, doc.y, {
+        width: PAGE_W - MARGIN_X * 2 - COL_QTY_W
+      });
+
+      if (milkFromName) {
+        doc.moveDown(0.05);
+        doc.font('Helvetica-Oblique').fontSize(smallFont).text(`Leche: ${milkFromName}`, MARGIN_X + COL_QTY_W, doc.y, {
+          width: PAGE_W - MARGIN_X * 2 - COL_QTY_W
+        });
+        doc.font('Helvetica').fontSize(normalFont);
+      }
+
+      doc.moveDown(0.1);
     }
   }
 
@@ -678,6 +708,7 @@ r.post('/', async (req, res) => {
           unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0,
           modifiersApplied: Array.isArray(it.modifiersApplied) ? it.modifiersApplied : [],
           notes: it.notes || '',
+          milkType: it.milkType || undefined,
         }
       })
     )
@@ -774,61 +805,72 @@ function diffPositive(
  *  IMPORTANTE: toma las notas desde el FINAL de srcItems,
  *  porque los nuevos productos se agregan al final del arreglo.
  */
+function kitchenKeyFromItem(it: any) {
+  const name = String(it?.nameSnapshot || it?.name || "Producto").trim();
+  const milk = String(it?.milkType || "").trim();
+  return `${name}|${milk}`; // 👈 MISMA forma que compactItemsForKitchen
+}
+
 function makeItemsOverrideWithNotes(
   srcItems: any[],
   delta: { name: string; qty: number }[]
 ) {
-  const needed = new Map<string, number>(delta.map(d => [d.name, d.qty]));
-  const namesInDelta = new Set<string>(delta.map(d => d.name));
+  // delta.name viene de compactItemsForKitchen => "Producto|Leche"
+  const needed = new Map<string, number>(delta.map(d => [String(d.name), Number(d.qty || 0)]));
+  const keysInDelta = new Set<string>(delta.map(d => String(d.name)));
 
-  // ¿Hay alguna nota en los items afectados?
-  const anyNote = srcItems.some(it => {
-    const name = String(it.nameSnapshot || it.name || "Producto").trim();
-    return namesInDelta.has(name) && (it.notes || "").trim() !== "";
+  const anyExtra = srcItems.some(it => {
+    const key = kitchenKeyFromItem(it);
+    return keysInDelta.has(key) && (
+      String(it?.notes || "").trim() !== "" || String(it?.milkType || "").trim() !== ""
+    );
   });
 
-  // Si no hay notas, no hace falta complicarse
-  if (!anyNote) {
+  // Si no hay notas/leche, devolvemos compacto normal (pero conserva el key tal cual)
+  if (!anyExtra) {
     return delta.map(d => ({
-      nameSnapshot: d.name,
+      nameSnapshot: d.name,  // puede venir "Producto|Leche"
       qty: d.qty,
       notes: "",
+      milkType: null,
     }));
   }
 
   const tmp: any[] = [];
 
-  // 🔥 Recorremos del final al inicio: los últimos = más nuevos
+  // Recorre del final (más nuevos)
   for (let idx = srcItems.length - 1; idx >= 0; idx--) {
     const it = srcItems[idx];
-    const name = String(it.nameSnapshot || it.name || "Producto").trim();
-    let left = needed.get(name) || 0;
+    const key = kitchenKeyFromItem(it);
+
+    let left = needed.get(key) || 0;
     if (left <= 0) continue;
 
     const qty = Math.min(Number(it.qty || 1), left);
 
-    // Si el item tiene qty > 1, los "expandimos" uno por uno
     for (let i = 0; i < qty; i++) {
       tmp.push({
-        nameSnapshot: name,
+        // Para el ticket, mandamos el nombre limpio (sin |leche) y milk separado
+        nameSnapshot: String(it?.nameSnapshot || it?.name || "Producto").trim(),
         qty: 1,
-        notes: (it.notes || "").trim(),
+        notes: String(it?.notes || "").trim(),
+        milkType: it?.milkType ?? null,
       });
     }
 
-    needed.set(name, left - qty);
+    needed.set(key, left - qty);
   }
 
-  // Restauramos el orden normal de impresión
   const out = tmp.reverse();
 
-  // Si por algún motivo quedan unidades sin nota, las agregamos sin nota
-  for (const [name, left] of needed.entries()) {
+  // Si quedaron unidades sin encontrar, agrégalas sin extras
+  for (const [key, left] of needed.entries()) {
     if (left > 0) {
       out.push({
-        nameSnapshot: name,
+        nameSnapshot: key, // fallback: viene con |milk
         qty: left,
         notes: "",
+        milkType: null,
       });
     }
   }
@@ -1097,10 +1139,13 @@ try {
       console.error("[SUPPLIES] consumeSuppliesForOrder falló:", e?.message);
     }
 
-    // Abrir cajón **solo** si hubo efectivo y la env lo permite
-    const paidCash = (payments as any[]).some(p => String(p?.method).toLowerCase() === 'efectivo' && Number(p?.amount) > 0)
-    if (DRAWER_ON_PAY_CASH && paidCash) {
-      await sendDrawerPulse()
+    // ✅ Abrir cajón SIEMPRE al pagar (si la env lo permite)
+    if (DRAWER_ON_PAY_CASH) {
+      try {
+        await sendDrawerPulse()
+      } catch (e: any) {
+        console.error('[DRAWER] No se pudo abrir al pagar:', e?.message || e)
+      }
     }
 
     res.json({ ok: true, orderId: order._id, totalDue })

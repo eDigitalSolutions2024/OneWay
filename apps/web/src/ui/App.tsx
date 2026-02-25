@@ -41,11 +41,15 @@ type Line = {
   qty: number;
   modifiersApplied?: { name?: string; priceDelta?: number }[];
   notes?: string;
+   milkType?: MilkType | null;
   /** Sólo UI: mostrar/ocultar editor de nota */
   _showNotes?: boolean;
 };
 type PayMethod = "Efectivo" | "Tarjeta" | "Transferencia" | "Mixto";
 type Tab = "mesas" | "orden" | "cobro" | "inventario" | "clientes" | "corte" | "reportes" | "promos";
+
+type MilkType = "entera" | "deslactosada" | "soya" | "almendra" | "coco";
+
 
 /* ---------- Pantalla cliente ---------- */
 const DISPLAY_KEY = "customer_display_state";
@@ -316,6 +320,15 @@ function ensureShiftOrWarn(): boolean {
   const [tipRate, setTipRate] = useState(0.1);
   const tipOpts = [0.1, 0.15, 0.2];
 
+  //Tipo de leche
+  const MILK_TYPES: { key: MilkType; label: string }[] =[
+    { key: "entera", label: "Entera" },
+    { key: "deslactosada", label: "Deslactosada" },
+    { key: "soya", label: "Soya" },
+    { key: "almendra", label: "Almendra" },
+    { key: "coco", label: "Coco" },
+  ];
+
   // Cobro
   const [openOrders, setOpenOrders] = useState<Order[]>([]);
   const [payMethod, setPayMethod] = useState<PayMethod>("Efectivo");
@@ -366,6 +379,12 @@ function ensureShiftOrWarn(): boolean {
     if (["bebida", "bebidas", "drinks"].includes(v)) return "Bebidas";
     if (["postre", "postres", "dessert", "desserts"].includes(v)) return "Postres";
     return "General";
+  }
+  function isBeverageLine(it: Line) {
+    const id = it.productId || it._id;
+    const p = (menu || []).find((x: any) => String(x._id) === String(id));
+    const cat = normalizeCategory(p?.category);
+    return cat === "Bebidas";
   }
   function getCategoryOrderForNow(d = new Date()) {
     const h = d.getHours();
@@ -453,7 +472,9 @@ function ensureShiftOrWarn(): boolean {
 
   /* -------- Abrir cajón (manual desde Corte) -------- */
   async function openCashDrawer() {
-      if (!ensureShiftOrWarn()) return;
+    // ✅ ya no bloquea por turno
+    // if (!ensureShiftOrWarn()) return;
+
     try {
       const ok = await qzOpenDrawerAuto();
       if (ok) {
@@ -464,14 +485,16 @@ function ensureShiftOrWarn(): boolean {
     } catch (e: any) {
       console.warn("[QZ] no disponible:", e?.message || e);
     }
+
     try {
       const r = await fetch(`${API}/devices/cashdrawer/open`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: "cobro", reason: "manual-fallback" }),
+        body: JSON.stringify({ source: "ui", reason: "manual" }),
       });
       const data = await r.json().catch(() => null);
       if (!r.ok) throw new Error(data?.error || "No se pudo abrir por fallback.");
+      alert("Cajón abierto. 👍");
     } catch (e: any) {
       alert(`No se pudo abrir el cajón.\n${e?.message || "Error desconocido"}`);
     }
@@ -624,6 +647,7 @@ const menuForUI = useMemo(() => {
           qty: Number(it.qty) || 1,
           modifiersApplied: it.modifiersApplied,
           notes: it.notes,
+          milkType: it.milkType ?? null,
         }));
 
         setLockedItems(mapped);
@@ -668,6 +692,7 @@ const menuForUI = useMemo(() => {
         qty: Number(it.qty) || 1,
         modifiersApplied: it.modifiersApplied,
         notes: it.notes,
+        milkType: it.milkType ?? null,
       }));
       setLockedItems(updated);
 
@@ -698,6 +723,7 @@ function addProductToDraft(p: any) {
         unitPrice: p.price,
         qty: 1,
         notes: "",
+        milkType: null,
         _showNotes: false,
       },
     ];
@@ -738,6 +764,14 @@ function addProductToDraft(p: any) {
     });
   }
 
+  function updateMilkType(i: number, value: MilkType | null) {
+    setDraftItems((prev) => {
+      const copy = [...prev];
+      copy[i] = { ...copy[i], milkType: value };
+      return copy;
+    });
+  }
+
   /* -------- enviar a cocina -------- */
   async function sendToKitchen() {
     if (!currentTable) return;
@@ -755,6 +789,7 @@ function addProductToDraft(p: any) {
           qty: it.qty,
           modifiersApplied: it.modifiersApplied,
           notes: (it.notes || "").trim() || undefined,
+          milkType: it.milkType || undefined
         })),
         tipRate,
         customerName: isTakeaway ? (customerName || "").trim() : undefined,
@@ -1136,6 +1171,12 @@ setLinkOpen(false);
                               Nota: {it.notes}
                             </div>
                           )}
+
+                          {(it as any).milkType && (
+                            <div className="mt-1 text-[11px] text-gray-600">
+                              Leche: {(it as any).milkType}
+                            </div>
+                          )}
                         </div>
                         <div className="mr-1 font-semibold">{money(lineTotal(it))}</div>
 
@@ -1206,6 +1247,55 @@ setLinkOpen(false);
                         </div>
                       </div>
                     )}
+
+                    {isBeverageLine(it) && (
+                      <div className="mt-2 rounded-lg border bg-gray-50 p-2">
+                        <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                          Tipo de leche (opcional)
+                        </div>
+
+                        <div className="mt-2 rounded-lg border bg-gray-50 p-2">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                              {MILK_TYPES.map((m) => {
+                                const active = (it.milkType || null) === m.key;
+
+                                // Letras: E D S A C
+                                const short =
+                                  m.key === "entera"
+                                    ? "E"
+                                    : m.key === "deslactosada"
+                                    ? "D"
+                                    : m.key === "soya"
+                                    ? "S"
+                                    : m.key === "almendra"
+                                    ? "A"
+                                    : "C";
+
+                                return (
+                                  <label
+                                    key={m.key}
+                                    className="inline-flex items-center gap-2 text-sm cursor-pointer select-none"
+                                    title={m.label}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={active}
+                                      onChange={() => updateMilkType(i, active ? null : m.key)}
+                                      className="h-4 w-4 rounded border-gray-300"
+                                    />
+                                    <span className="font-semibold">{short}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+
+                            <div className="mt-2 text-[11px] text-gray-500">
+                              Si seleccionas leche, se descontarán 300 ml del inventario (después lo conectamos en backend).
+                            </div>
+                          </div>
+                      </div>
+                    )}
+
                   </div>
                 ))}
               </div>

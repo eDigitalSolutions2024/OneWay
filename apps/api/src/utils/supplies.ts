@@ -13,10 +13,87 @@ export async function consumeSuppliesForOrder(orderId: string) {
   // acumular consumo total por itemId
   const consumeMap = new Map<string, number>(); // itemId -> qtyToSubtract
 
+  const MILK_ML_PER_DRINK = 300;
+
+  const milkItemNameByType: Record<string, string> = {
+    entera: "Leche entera",
+    deslactosada: "Leche deslactosada",
+    soya: "Leche soya",
+    almendra: "Leche almendra",
+    coco: "Leche coco",
+  };
+
+  // cache para no hacer findOne por cada item
+  const milkItemIdCache = new Map<string, string | null>();
+
+  async function resolveMilkInventoryItemId(milkType: string): Promise<string | null> {
+    const key = String(milkType || "").trim().toLowerCase();
+    if (!key) return null;
+
+    if (milkItemIdCache.has(key)) return milkItemIdCache.get(key)!;
+
+    // en vez de "Leche soya", solo la palabra clave
+    const milkKeywordByType: Record<string, string> = {
+      entera: "entera",
+      deslactosada: "deslactosada",
+      soya: "soya",
+      almendra: "almendra",
+      coco: "coco",
+    };
+
+    const kw = milkKeywordByType[key];
+    if (!kw) {
+      milkItemIdCache.set(key, null);
+      return null;
+    }
+
+    // ✅ Match tolerante: nombre contiene "leche" y contiene el tipo (soya/almendra/etc.)
+    const found = await InventoryItem.findOne(
+      {
+        active: { $ne: false },
+        $and: [
+          { name: { $regex: /leche/i } },
+          { name: { $regex: new RegExp(`\\b${kw}\\b`, "i") } },
+        ],
+      },
+      { _id: 1, unit: 1, name: 1 }
+    ).lean();
+
+    const id = found ? String(found._id) : null;
+    milkItemIdCache.set(key, id);
+
+    if (!found) {
+      console.warn(`[SUPPLIES] No encontré InventoryItem para milkType="${key}" (busqué: "leche" + "${kw}")`);
+      return null;
+    }
+
+    // (Opcional) advertir si la unidad no es ml
+    if (String((found as any).unit) !== "ml") {
+      console.warn(`[SUPPLIES] ${String((found as any).name)} tiene unit="${(found as any).unit}". Recomendado: "ml".`);
+    }
+
+    return id;
+  }
+
   for (const it of (order.items || [])) {
     const pid = String((it as any).productId || "");
     const qtyOrdered = Number((it as any).qty || 0);
     if (!pid || qtyOrdered <= 0) continue;
+
+    // ✅ NUEVO: consumo de leche por selección (300ml por unidad)
+    const milkType = String((it as any).milkType || "").trim().toLowerCase();
+    if (milkType) {
+      const milkItemId = await resolveMilkInventoryItemId(milkType);
+      if (milkItemId && mongoose.isValidObjectId(milkItemId)) {
+        const totalMilk = +(MILK_ML_PER_DRINK * qtyOrdered).toFixed(4);
+        consumeMap.set(
+          milkItemId,
+          +((consumeMap.get(milkItemId) || 0) + totalMilk).toFixed(4)
+        );
+      } else {
+        console.warn(`[SUPPLIES] No encontré InventoryItem para milkType="${milkType}".`);
+      }
+    }
 
     const prod = await Product.findById(pid, { name: 1, ingredients: 1 }).lean();
     if (!prod) continue;
