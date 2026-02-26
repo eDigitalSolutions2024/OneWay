@@ -41,14 +41,15 @@ type Line = {
   qty: number;
   modifiersApplied?: { name?: string; priceDelta?: number }[];
   notes?: string;
-   milkType?: MilkType | null;
+  milkType?: MilkType | null;
+  temp?: TempType | null;
   /** Sólo UI: mostrar/ocultar editor de nota */
   _showNotes?: boolean;
 };
 type PayMethod = "Efectivo" | "Tarjeta" | "Transferencia" | "Mixto";
 type Tab = "mesas" | "orden" | "cobro" | "inventario" | "clientes" | "corte" | "reportes" | "promos";
-
 type MilkType = "entera" | "deslactosada" | "soya" | "almendra" | "coco";
+type TempType = "caliente" | "frio";
 
 
 /* ---------- Pantalla cliente ---------- */
@@ -145,7 +146,9 @@ function StaffApp() {
   const [tab, setTab] = useState<Tab>("mesas");
   const [currentTable, setCurrentTable] = useState<Table | undefined>();
   const [menu, setMenu] = useState<any[]>([]);
-
+  const [sendingKitchen, setSendingKitchen] = useState(false);
+  const sendingKitchenRef = useRef(false); // ✅ candado inmediato (no depende del render)
+  
   // ✅ Listener global para cambiar de tab desde cualquier componente
   useEffect(() => {
     const handler = (e: Event) => {
@@ -648,6 +651,7 @@ const menuForUI = useMemo(() => {
           modifiersApplied: it.modifiersApplied,
           notes: it.notes,
           milkType: it.milkType ?? null,
+          temp: it.temp ?? null,
         }));
 
         setLockedItems(mapped);
@@ -724,6 +728,7 @@ function addProductToDraft(p: any) {
         qty: 1,
         notes: "",
         milkType: null,
+        temp: null,
         _showNotes: false,
       },
     ];
@@ -772,13 +777,29 @@ function addProductToDraft(p: any) {
     });
   }
 
+  function updateTemp(i: number, value: TempType | null) {
+  setDraftItems((prev) => {
+    const copy = [...prev];
+    copy[i] = { ...copy[i], temp: value };
+    return copy;
+  });
+}
+
   /* -------- enviar a cocina -------- */
   async function sendToKitchen() {
     if (!currentTable) return;
+
+    // ✅ candado inmediato (evita doble click aunque React no haya re-renderizado)
+    if (sendingKitchenRef.current) return;
+
     if (draftItems.length === 0) {
       alert("No hay nuevos productos para enviar.");
       return;
     }
+
+    sendingKitchenRef.current = true; // 🔒 se cierra AL INSTANTE
+    setSendingKitchen(true);          // solo UI
+
     try {
       const payload: any = {
         tableId: currentTable._id,
@@ -789,7 +810,8 @@ function addProductToDraft(p: any) {
           qty: it.qty,
           modifiersApplied: it.modifiersApplied,
           notes: (it.notes || "").trim() || undefined,
-          milkType: it.milkType || undefined
+          milkType: it.milkType || undefined,
+          temp: it.temp || undefined,
         })),
         tipRate,
         customerName: isTakeaway ? (customerName || "").trim() : undefined,
@@ -801,9 +823,9 @@ function addProductToDraft(p: any) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+
       const data: Order = await r.json();
-      if (!r.ok)
-        throw new Error(`${(data as any)?.error || "Error"}: ${(data as any)?.details || r.status}`);
+      if (!r.ok) throw new Error(`${(data as any)?.error || "Error"}: ${(data as any)?.details || r.status}`);
 
       const sendRes = await fetch(`${API}/orders/${data._id}/send`, { method: "POST" });
       let msg = "Comanda enviada a cocina.";
@@ -825,6 +847,9 @@ function addProductToDraft(p: any) {
     } catch (error) {
       console.error("Error al enviar comanda:", error);
       alert("Error al enviar comanda.");
+    } finally {
+      sendingKitchenRef.current = false; // 🔓 se abre el candado SIEMPRE
+      setSendingKitchen(false);
     }
   }
 
@@ -1175,6 +1200,7 @@ setLinkOpen(false);
                           {(it as any).milkType && (
                             <div className="mt-1 text-[11px] text-gray-600">
                               Leche: {(it as any).milkType}
+                              {(it as any).temp ? ` / ${((it as any).temp === "frio" ? "Frío" : "Caliente")}` : ""}
                             </div>
                           )}
                         </div>
@@ -1251,7 +1277,7 @@ setLinkOpen(false);
                     {isBeverageLine(it) && (
                       <div className="mt-2 rounded-lg border bg-gray-50 p-2">
                         <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
-                          Tipo de leche (opcional)
+                          Tipo de leche
                         </div>
 
                         <div className="mt-2 rounded-lg border bg-gray-50 p-2">
@@ -1288,11 +1314,36 @@ setLinkOpen(false);
                                 );
                               })}
                             </div>
+                          </div>
 
-                            <div className="mt-2 text-[11px] text-gray-500">
-                              Si seleccionas leche, se descontarán 300 ml del inventario (después lo conectamos en backend).
+                          <div className="mt-2 rounded-lg border bg-gray-50 p-2">
+                            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                              Temperatura
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                              <label className="inline-flex items-center gap-2 text-sm cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={(it.temp || null) === "caliente"}
+                                  onChange={() => updateTemp(i, it.temp === "caliente" ? null : "caliente")}
+                                  className="h-4 w-4 rounded border-gray-300"
+                                />
+                                <span className="font-semibold">Caliente</span>
+                              </label>
+
+                              <label className="inline-flex items-center gap-2 text-sm cursor-pointer select-none">
+                                <input
+                                  type="checkbox"
+                                  checked={(it.temp || null) === "frio"}
+                                  onChange={() => updateTemp(i, it.temp === "frio" ? null : "frio")}
+                                  className="h-4 w-4 rounded border-gray-300"
+                                />
+                                <span className="font-semibold">Frío</span>
+                              </label>
                             </div>
                           </div>
+
                       </div>
                     )}
 
@@ -1322,10 +1373,10 @@ setLinkOpen(false);
                   <button
                     className="btn btn-primary flex-1 disabled:opacity-50"
                     onClick={sendToKitchen}
-                    disabled={draftItems.length === 0}
-                    title={draftItems.length ? "Enviar a cocina" : "No hay nuevos productos"}
+                    disabled={draftItems.length === 0 || sendingKitchen}
+                    title={sendingKitchen ? "Enviando…" : draftItems.length ? "Enviar a cocina" : "No hay nuevos productos"}
                   >
-                    Enviar a cocina
+                    {sendingKitchen ? "Enviando…" : "Enviar a cocina"}
                   </button>
                   <button className="btn btn-ghost" onClick={() => setTab("mesas")}>
                     Cancelar

@@ -10,7 +10,8 @@ const orderItem = new Schema(
     unitPrice: Number,
     modifiersApplied: [{ name: String, priceDelta: Number }],
     notes: String,
-    milkType :{ type: String, enum: ['entera', 'deslactosada', 'soya', 'almendra', 'coco'] },
+    milkType: { type: String, enum: ['entera', 'deslactosada', 'soya', 'almendra', 'coco'] },
+    temp: { type: String, enum: ['caliente', 'frio'], default: null }
   },
   { _id: false }
 )

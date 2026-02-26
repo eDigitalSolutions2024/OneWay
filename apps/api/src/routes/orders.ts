@@ -144,11 +144,12 @@ function isDrinkItem(it: any) {
 function compactItemsForKitchen(items: any[]) {
   const map = new Map<string, number>()
   for (const it of items || []) {
-    const key = `${String(it.nameSnapshot || 'Producto').trim()}|${String(it.milkType || '').trim()}`
+    const key =
+        `${String(it.nameSnapshot || 'Producto').trim()}|${String(it.milkType || '').trim()}|${String(it.temp || '').trim()}`
     const qty = Number(it.qty || 1)
     map.set(key, (map.get(key) || 0) + qty)
   }
-  return Array.from(map.entries()).map(([name, qty]) => ({ name, qty }))
+  return Array.from(map.entries()).map(([name, qty]) => ({ name, qty   }))
 }
 
 /** Hash sencillo para detectar reimpresiones (estable y barato) */
@@ -566,56 +567,96 @@ async function buildKitchenTicket80mm(
   hr()
 
   const srcItems = opts?.itemsOverride ?? order.items
-  const anyItemHasNote = (srcItems || []).some((it: any) => (it?.notes || '').trim() !== '')
+  const anyItemHasExtra = (srcItems || []).some((it: any) =>
+    String(it?.notes || '').trim() !== '' ||
+    String(it?.milkType || '').trim() !== '' ||
+    String(it?.temp ?? it?.tempType ?? it?.temperature ?? '').trim() !== ''
+  )
 
   doc.font('Helvetica').fontSize(normalFont)
 
   function splitMilkFromName(rawName: string) {
     const s = String(rawName || "").trim();
-    const m = s.match(/^(.*?)\|([^|]+)\|?$/); // captura "nombre" y "milk"
-    if (m) return { cleanName: m[1].trim(), milkFromName: m[2].trim() };
-    return { cleanName: s, milkFromName: "" };
+    const m = s.match(/^(.*?)\|([^|]*)\|([^|]*)\|?$/); // nombre|milk|temp
+    if (m) return { cleanName: m[1].trim(), milkFromName: m[2].trim(), tempFromName: m[3].trim() };
+    return { cleanName: s, milkFromName: "", tempFromName: "" };
   }
 
-  if (anyItemHasNote) {
+  if (anyItemHasExtra) {
     for (const it of srcItems || []) {
-      const qty = Number(it.qty || 1)
-      const name = String(it.nameSnapshot || it.name || 'Producto').trim()
-      doc.text(String(qty), MARGIN_X, doc.y, { width: COL_QTY_W })
-      doc.text(name, MARGIN_X + COL_QTY_W, doc.y, { width: PAGE_W - MARGIN_X * 2 - COL_QTY_W })
-      doc.moveDown(0.05)
-      const n = (it?.notes || '').trim();
-      const milk = String(it?.milkType || '').trim();
+      const qty = Number(it?.qty || 1)
+      const name = String(it?.nameSnapshot || it?.name || 'Producto').trim()
 
-      if (milk) {
-        doc.font('Helvetica-Oblique').fontSize(smallFont).text(`Leche: ${milk}`, MARGIN_X + COL_QTY_W, doc.y, {
+      // ✅ 1) SIEMPRE imprime Cant + Producto
+      doc.text(String(qty), MARGIN_X, doc.y, { width: COL_QTY_W })
+      doc.text(name, MARGIN_X + COL_QTY_W, doc.y, {
+        width: PAGE_W - MARGIN_X * 2 - COL_QTY_W
+      })
+
+      // ✅ 2) Ahora imprime extras debajo
+      const n = String(it?.notes || '').trim()
+      const milk = String(it?.milkType || '').trim()
+
+      const tempRaw = String(it?.temp ?? it?.tempType ?? it?.temperature ?? '').trim()
+      const tempNorm = tempRaw
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .trim()
+
+      const tempLabel =
+        tempNorm === 'frio' ? 'Frío' :
+        tempNorm === 'caliente' ? 'Caliente' :
+        (tempRaw ? tempRaw : '')
+
+      if (milk || tempLabel) {
+        const line = `Leche: ${milk || '—'}${tempLabel ? ` / ${tempLabel}` : ''}`
+        doc.moveDown(0.05)
+        doc.font('Helvetica-Oblique').fontSize(smallFont).text(line, MARGIN_X + COL_QTY_W, doc.y, {
           width: PAGE_W - MARGIN_X * 2 - COL_QTY_W
-        });
-        doc.font('Helvetica').fontSize(normalFont);
-        doc.moveDown(0.05);
+        })
+        doc.font('Helvetica').fontSize(normalFont)
       }
 
       if (n) {
+        doc.moveDown(0.05)
         doc.font('Helvetica-Oblique').fontSize(smallFont).text(`Nota: ${n}`, MARGIN_X + COL_QTY_W, doc.y, {
           width: PAGE_W - MARGIN_X * 2 - COL_QTY_W
-        });
-        doc.font('Helvetica').fontSize(normalFont);
+        })
+        doc.font('Helvetica').fontSize(normalFont)
       }
+
       doc.moveDown(0.2)
     }
   } else {
     const compact = compactItemsForKitchen(srcItems)
     for (const row of compact) {
       doc.text(String(row.qty), MARGIN_X, doc.y, { width: COL_QTY_W })
-      const { cleanName, milkFromName } = splitMilkFromName(row.name);
+      const { cleanName, milkFromName, tempFromName } = splitMilkFromName(row.name);
 
       doc.text(cleanName, MARGIN_X + COL_QTY_W, doc.y, {
         width: PAGE_W - MARGIN_X * 2 - COL_QTY_W
       });
 
-      if (milkFromName) {
+      if (milkFromName || tempFromName) {
+        function normTemp(t: string) {
+          return String(t || "")
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/\p{Diacritic}/gu, "")
+            .trim();
+        }
+
+        const t = normTemp(tempFromName);
+        const tempLabel =
+          t === "frio" ? "frio" :
+          t === "caliente" ? "caliente" :
+          (tempFromName ? tempFromName : "");
+
+        const line = `Leche: ${milkFromName || '—'}${tempLabel ? ` / ${tempLabel}` : ''}`;
+
         doc.moveDown(0.05);
-        doc.font('Helvetica-Oblique').fontSize(smallFont).text(`Leche: ${milkFromName}`, MARGIN_X + COL_QTY_W, doc.y, {
+        doc.font('Helvetica-Oblique').fontSize(smallFont).text(line, MARGIN_X + COL_QTY_W, doc.y, {
           width: PAGE_W - MARGIN_X * 2 - COL_QTY_W
         });
         doc.font('Helvetica').fontSize(normalFont);
@@ -709,6 +750,7 @@ r.post('/', async (req, res) => {
           modifiersApplied: Array.isArray(it.modifiersApplied) ? it.modifiersApplied : [],
           notes: it.notes || '',
           milkType: it.milkType || undefined,
+          temp: it.temp || undefined,
         }
       })
     )
@@ -808,7 +850,8 @@ function diffPositive(
 function kitchenKeyFromItem(it: any) {
   const name = String(it?.nameSnapshot || it?.name || "Producto").trim();
   const milk = String(it?.milkType || "").trim();
-  return `${name}|${milk}`; // 👈 MISMA forma que compactItemsForKitchen
+  const temp = String(it?.temp || "").trim();
+  return `${name}|${milk}|${temp}`; // 👈 MISMA forma que compactItemsForKitchen
 }
 
 function makeItemsOverrideWithNotes(
@@ -822,19 +865,33 @@ function makeItemsOverrideWithNotes(
   const anyExtra = srcItems.some(it => {
     const key = kitchenKeyFromItem(it);
     return keysInDelta.has(key) && (
-      String(it?.notes || "").trim() !== "" || String(it?.milkType || "").trim() !== ""
+      String(it?.notes || "").trim() !== "" ||
+      String(it?.milkType || "").trim() !== "" ||
+      String(it?.temp || "").trim() !== ""     // ✅ IMPORTANTE
     );
   });
 
-  // Si no hay notas/leche, devolvemos compacto normal (pero conserva el key tal cual)
-  if (!anyExtra) {
-    return delta.map(d => ({
-      nameSnapshot: d.name,  // puede venir "Producto|Leche"
+ function splitKeyName(raw: string) {
+  const [name, milk, temp] = String(raw || "").split("|");
+  return {
+    name: (name || "").trim(),
+    milk: (milk || "").trim(),
+    temp: (temp || "").trim(),
+  };
+}
+
+if (!anyExtra) {
+  return delta.map(d => {
+    const { name, milk, temp } = splitKeyName(d.name); // d.name = "Producto|milk|temp"
+    return {
+      nameSnapshot: name,          // ✅ limpio (sin pipes)
       qty: d.qty,
       notes: "",
-      milkType: null,
-    }));
-  }
+      milkType: milk || null,      // ✅
+      temp: temp || null,          // ✅
+    };
+  });
+}
 
   const tmp: any[] = [];
 
@@ -855,6 +912,7 @@ function makeItemsOverrideWithNotes(
         qty: 1,
         notes: String(it?.notes || "").trim(),
         milkType: it?.milkType ?? null,
+        temp: it?.temp ?? null,
       });
     }
 
@@ -871,6 +929,7 @@ function makeItemsOverrideWithNotes(
         qty: left,
         notes: "",
         milkType: null,
+        temp: null,
       });
     }
   }
