@@ -98,9 +98,14 @@ router.post("/promo-image", requirePosKey, upload.single("image"), async (req, r
 
     return res.json({ ok: true, imageUrl });
   } catch (err: any) {
-    console.error("[uploads] FTP upload error:", err?.message || err);
-    return res.status(500).json({ error: "UPLOAD_FAILED" });
-  }
+  console.error("[uploads] FTP upload error:", err);
+  return res.status(500).json({
+    error: "UPLOAD_FAILED",
+    detail: err?.message || String(err),
+    code: err?.code,
+    name: err?.name,
+  });
+}
 });
 
 

@@ -1,6 +1,7 @@
 // apps/web/src/ui/PromosTab.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import AppMenuSection from "./AppMenuSection";
+
 type Promo = {
   _id: string;
   title: string;
@@ -17,18 +18,28 @@ type Promo = {
 const API = import.meta.env.VITE_API_URL; // ej: http://localhost:4000
 const POS_KEY = import.meta.env.VITE_POS_API_KEY; // ej: papusito123
 
-function isHttpUrl(s: string) {
-  try {
-    const u = new URL(s);
-    return u.protocol === "http:" || u.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 function toDisplayUrl(p: Promo) {
   if (!p.imageUrl) return "";
   return /^https?:\/\//i.test(p.imageUrl) ? p.imageUrl : `${API}${p.imageUrl}`;
+}
+
+async function uploadPromoImage(file: File) {
+  const fd = new FormData();
+  fd.append("image", file);
+
+  const res = await fetch(`${API}/api/uploads/promo-image`, {
+    method: "POST",
+    headers: {
+      // ✅ mismo header que usas en /api/promos (ajusta si requirePosKey usa otro)
+      "x-api-key": POS_KEY,
+    },
+    body: fd,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
+  if (!(data as any)?.imageUrl) throw new Error("UPLOAD_NO_URL");
+  return (data as any).imageUrl as string; // URL pública absoluta
 }
 
 export default function PromosTab() {
@@ -44,9 +55,13 @@ export default function PromosTab() {
   const [title, setTitle] = useState("");
   const [tag, setTag] = useState("");
   const [description, setDescription] = useState("");
-  const [imageUrlInput, setImageUrlInput] = useState("");
-  const [imagePreview, setImagePreview] = useState<string>("");
   const [active, setActive] = useState(true);
+
+  // ✅ Imagen (crear)
+  const [createFile, setCreateFile] = useState<File | null>(null);
+  const [createPreview, setCreatePreview] = useState<string>("");
+  const [createUploading, setCreateUploading] = useState(false);
+  const [createUploadedUrl, setCreateUploadedUrl] = useState<string>("");
 
   // ----- Editar promo -----
   const [editOpen, setEditOpen] = useState(false);
@@ -58,8 +73,12 @@ export default function PromosTab() {
   const [editDescription, setEditDescription] = useState("");
   const [editActive, setEditActive] = useState(true);
 
-  const [editImageUrlInput, setEditImageUrlInput] = useState("");
-  const [editImagePreview, setEditImagePreview] = useState<string>("");
+  // ✅ Imagen (editar)
+  const [editFile, setEditFile] = useState<File | null>(null);
+  const [editPreview, setEditPreview] = useState<string>("");
+  const [editUploading, setEditUploading] = useState(false);
+  const [editUploadedUrl, setEditUploadedUrl] = useState<string>(""); // lo que subimos nuevo
+  const [editCurrentUrl, setEditCurrentUrl] = useState<string>(""); // lo que trae la promo
 
   async function fetchPromos() {
     setLoading(true);
@@ -67,7 +86,6 @@ export default function PromosTab() {
     try {
       const res = await fetch(`${API}/api/promos`, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
-
       if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
       setItems(Array.isArray(data) ? data : []);
     } catch (e: any) {
@@ -95,13 +113,60 @@ export default function PromosTab() {
     });
   }, [items, q]);
 
+  // ===== Helpers preview file =====
+  function setLocalPreviewFromFile(file: File, setPreview: (s: string) => void) {
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+  }
+
+  function clearCreateImage() {
+    setCreateFile(null);
+    setCreatePreview("");
+    setCreateUploadedUrl("");
+  }
+
+  function clearEditImageSelection() {
+    setEditFile(null);
+    setEditPreview("");
+    setEditUploadedUrl("");
+  }
+
+  async function handleUploadCreateImage() {
+    if (!createFile) return alert("Selecciona una imagen primero.");
+    setCreateUploading(true);
+    try {
+      const url = await uploadPromoImage(createFile);
+      setCreateUploadedUrl(url);
+      // ✅ si ya está en servidor, podemos mostrar preview desde la URL final
+      setCreatePreview(url);
+    } catch (e: any) {
+      console.error(e);
+      alert(`No se pudo subir la imagen: ${e?.message || "Error"}`);
+    } finally {
+      setCreateUploading(false);
+    }
+  }
+
+  async function handleUploadEditImage() {
+    if (!editFile) return alert("Selecciona una imagen primero.");
+    setEditUploading(true);
+    try {
+      const url = await uploadPromoImage(editFile);
+      setEditUploadedUrl(url);
+      setEditPreview(url);
+    } catch (e: any) {
+      console.error(e);
+      alert(`No se pudo subir la imagen: ${e?.message || "Error"}`);
+    } finally {
+      setEditUploading(false);
+    }
+  }
+
   async function createPromo() {
     if (!title.trim()) return alert("Título es requerido.");
 
-    const url = imageUrlInput.trim();
-    if (url && !isHttpUrl(url)) {
-      return alert("La URL de imagen no es válida (debe iniciar con http/https).");
-    }
+    // ✅ Usamos la URL subida (si existe). Si no subieron, se guarda sin imagen.
+    const finalImageUrl = createUploadedUrl || undefined;
 
     setCreating(true);
     try {
@@ -115,7 +180,7 @@ export default function PromosTab() {
           title: title.trim(),
           tag: tag.trim() || undefined,
           description: description.trim() || undefined,
-          imageUrl: url || undefined,
+          imageUrl: finalImageUrl,
           active,
         }),
       });
@@ -128,9 +193,7 @@ export default function PromosTab() {
       setTag("");
       setDescription("");
       setActive(true);
-
-      setImageUrlInput("");
-      setImagePreview("");
+      clearCreateImage();
 
       setCreateOpen(false);
       await fetchPromos();
@@ -151,7 +214,6 @@ export default function PromosTab() {
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
-
       await fetchPromos();
     } catch (e: any) {
       console.error(e);
@@ -166,11 +228,12 @@ export default function PromosTab() {
     setEditDescription(p.description || "");
     setEditActive(p.active !== false);
 
-    // input = lo que está guardado (puede ser http o /uploads/..)
-    setEditImageUrlInput(p.imageUrl || "");
+    // ✅ Imagen actual guardada
+    setEditCurrentUrl(p.imageUrl || "");
+    setEditPreview(p.imageUrl ? toDisplayUrl(p) : "");
 
-    // preview = lo que se ve (si es /uploads, lo convertimos a URL completa)
-    setEditImagePreview(toDisplayUrl(p));
+    // ✅ limpiar selección/subida nueva
+    clearEditImageSelection();
 
     setEditOpen(true);
     setCreateOpen(false);
@@ -183,20 +246,14 @@ export default function PromosTab() {
     setEditTag("");
     setEditDescription("");
     setEditActive(true);
-    setEditImageUrlInput("");
-    setEditImagePreview("");
+
+    setEditCurrentUrl("");
+    clearEditImageSelection();
   }
 
   async function saveEdit() {
     if (!editId) return;
     if (!editTitle.trim()) return alert("Título es requerido.");
-
-    const url = editImageUrlInput.trim();
-    if (url && !isHttpUrl(url)) {
-      // OJO: esto asume que SOLO aceptamos URLs http/https.
-      // Si quieres permitir también rutas internas tipo /uploads/..., dímelo y lo ajusto.
-      return alert("La URL de imagen no es válida (debe iniciar con http/https).");
-    }
 
     setEditing(true);
     try {
@@ -207,8 +264,16 @@ export default function PromosTab() {
         active: editActive,
       };
 
-      // ✅ comportamiento: si borras la URL, se borra la imagen
-      patch.imageUrl = url || undefined;
+      // ✅ lógica imagen:
+      // - Si subiste nueva -> usar editUploadedUrl
+      // - Si NO subiste nueva -> conservar editCurrentUrl
+      // - Si el usuario quitó la imagen -> editCurrentUrl="" y no hay editUploadedUrl => se manda undefined (borra)
+      const nextImageUrl =
+        editUploadedUrl
+          ? editUploadedUrl
+          : (editCurrentUrl.trim() ? editCurrentUrl.trim() : undefined);
+
+      patch.imageUrl = nextImageUrl;
 
       const res = await fetch(`${API}/api/promos/${editId}`, {
         method: "PUT",
@@ -290,19 +355,6 @@ export default function PromosTab() {
               />
             </div>
 
-            {/* Tag opcional
-            <div>
-              <label className="text-sm font-medium">Tag</label>
-              <input
-                className="mt-1 w-full rounded border p-2"
-                value={tag}
-                onChange={(e) => setTag(e.target.value)}
-                placeholder="Ej. Martes / Combo"
-                disabled={creating}
-              />
-            </div>
-            */}
-
             <div className="md:col-span-2">
               <label className="text-sm font-medium">Descripción</label>
               <textarea
@@ -315,25 +367,67 @@ export default function PromosTab() {
               />
             </div>
 
+            {/* ✅ SUBIR IMAGEN */}
             <div className="md:col-span-2">
-              <label className="text-sm font-medium">Imagen (URL)</label>
+              <label className="text-sm font-medium">Imagen</label>
 
-              <input
-                type="url"
-                className="mt-1 w-full rounded border p-2"
-                placeholder="https://.../imagen.jpg"
-                value={imageUrlInput}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setImageUrlInput(v);
-                  setImagePreview(v.trim());
-                }}
-                disabled={creating}
-              />
+              <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={creating || createUploading}
+                  onChange={async (e) => {
+  const f = e.target.files?.[0] || null;
+  setCreateFile(f);
+  setCreateUploadedUrl("");
 
-              {imagePreview ? (
+  if (!f) {
+    setCreatePreview("");
+    return;
+  }
+
+  // preview local inmediato
+  setLocalPreviewFromFile(f, setCreatePreview);
+
+  // ✅ auto-subir
+  setCreateUploading(true);
+  try {
+    const url = await uploadPromoImage(f);
+    setCreateUploadedUrl(url);
+    setCreatePreview(url); // ya con la URL final
+  } catch (err: any) {
+    console.error(err);
+    alert(`No se pudo subir la imagen: ${err?.message || "Error"}`);
+  } finally {
+    setCreateUploading(false);
+  }
+}}
+                />
+
+                <button
+                  type="button"
+                  onClick={handleUploadCreateImage}
+                  className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
+                  disabled={creating || createUploading || !createFile}
+                  title="Sube la imagen al servidor y genera la URL"
+                >
+                  {createUploading ? "Subiendo..." : "Subir imagen"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={clearCreateImage}
+                  className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
+                  disabled={creating || createUploading}
+                  title="Quitar selección/imagen"
+                >
+                  Quitar
+                </button>
+              </div>
+
+              {createPreview ? (
                 <img
-                  src={imagePreview}
+                  src={createPreview}
                   alt="preview"
                   className="mt-3 h-40 w-full rounded-xl object-cover"
                   onError={(e) => {
@@ -342,9 +436,15 @@ export default function PromosTab() {
                 />
               ) : (
                 <div className="mt-1 text-xs text-gray-500">
-                  Pega una URL pública (http/https).
+                  Selecciona una imagen y presiona “Subir imagen”.
                 </div>
               )}
+
+              {createUploadedUrl ? (
+                <div className="mt-2 text-xs text-emerald-700">
+                  ✅ Imagen subida.
+                </div>
+              ) : null}
             </div>
 
             <div className="flex items-center gap-2">
@@ -406,19 +506,6 @@ export default function PromosTab() {
               />
             </div>
 
-            {/* Tag opcional
-            <div>
-              <label className="text-sm font-medium">Tag</label>
-              <input
-                className="mt-1 w-full rounded border p-2"
-                value={editTag}
-                onChange={(e) => setEditTag(e.target.value)}
-                placeholder="Ej. Martes / Combo"
-                disabled={editing}
-              />
-            </div>
-            */}
-
             <div className="md:col-span-2">
               <label className="text-sm font-medium">Descripción</label>
               <textarea
@@ -431,25 +518,52 @@ export default function PromosTab() {
               />
             </div>
 
+            {/* ✅ SUBIR/REEMPLAZAR IMAGEN */}
             <div className="md:col-span-2">
-              <label className="text-sm font-medium">Imagen (URL)</label>
+              <label className="text-sm font-medium">Imagen</label>
 
-              <input
-                type="url"
-                className="mt-1 w-full rounded border p-2"
-                placeholder="https://.../imagen.jpg"
-                value={editImageUrlInput}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setEditImageUrlInput(v);
-                  setEditImagePreview(v.trim());
-                }}
-                disabled={editing}
-              />
+              <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={editing || editUploading}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setEditFile(f);
+                    setEditUploadedUrl("");
+                    if (f) setLocalPreviewFromFile(f, setEditPreview);
+                  }}
+                />
 
-              {editImagePreview ? (
+                <button
+                  type="button"
+                  onClick={handleUploadEditImage}
+                  className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
+                  disabled={editing || editUploading || !editFile}
+                  title="Sube la imagen al servidor y reemplaza la URL"
+                >
+                  {editUploading ? "Subiendo..." : "Subir y reemplazar"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    // ✅ quitar imagen (deja sin imagen al guardar)
+                    setEditCurrentUrl("");
+                    clearEditImageSelection();
+                    setEditPreview("");
+                  }}
+                  className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
+                  disabled={editing || editUploading}
+                  title="Quitar la imagen de esta promo"
+                >
+                  Quitar imagen
+                </button>
+              </div>
+
+              {editPreview ? (
                 <img
-                  src={editImagePreview}
+                  src={editPreview}
                   alt="preview"
                   className="mt-3 h-40 w-full rounded-xl object-cover"
                   onError={(e) => {
@@ -459,6 +573,12 @@ export default function PromosTab() {
               ) : (
                 <div className="mt-1 text-xs text-gray-500">Sin imagen</div>
               )}
+
+              {editUploadedUrl ? (
+                <div className="mt-2 text-xs text-emerald-700">
+                  ✅ Imagen nueva subida (se guardará al dar “Guardar cambios”).
+                </div>
+              ) : null}
             </div>
 
             <div className="flex items-center gap-2">
@@ -571,8 +691,7 @@ export default function PromosTab() {
         )}
       </div>
 
-      
-<AppMenuSection />
+      <AppMenuSection />
     </section>
   );
 }

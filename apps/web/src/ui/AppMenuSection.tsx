@@ -18,18 +18,39 @@ const POS_KEY = import.meta.env.VITE_POS_API_KEY;
 // 👇 si tu backend usa otra ruta, cambia esto:
 const BASE = `${API}/api/app-menu`;
 
-function isHttpUrl(s: string) {
+/*function isHttpUrl(s: string) {
   try {
     const u = new URL(s);
     return u.protocol === "http:" || u.protocol === "https:";
   } catch {
     return false;
   }
-}
+}*/
 
 function toDisplayUrl(p: AppMenuItem) {
   if (!p.imageUrl) return "";
   return /^https?:\/\//i.test(p.imageUrl) ? p.imageUrl : `${API}${p.imageUrl}`;
+}
+
+async function uploadAppMenuImage(file: File) {
+  const fd = new FormData();
+  fd.append("image", file);
+
+  const res = await fetch(`${API}/api/uploads/promo-image`, {
+    method: "POST",
+    headers: { "x-api-key": String(POS_KEY || "") },
+    body: fd,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as any)?.detail || (data as any)?.error || `HTTP ${res.status}`);
+  if (!(data as any)?.imageUrl) throw new Error("UPLOAD_NO_URL");
+  return (data as any).imageUrl as string;
+}
+
+function setLocalPreviewFromFile(file: File, setPreview: (s: string) => void) {
+  const url = URL.createObjectURL(file);
+  setPreview(url);
 }
 
 const APP_CATEGORIES = ["Bebidas", "Desayunos", "Comidas", "Postres", "General"] as const;
@@ -51,8 +72,10 @@ export default function AppMenuSection() {
  
   const [price, setPrice] = useState<number | "">("");
   const [description, setDescription] = useState("");
-  const [imageUrlInput, setImageUrlInput] = useState("");
-  const [imagePreview, setImagePreview] = useState("");
+ const [createFile, setCreateFile] = useState<File | null>(null);
+const [createPreview, setCreatePreview] = useState("");
+const [createUploading, setCreateUploading] = useState(false);
+const [createUploadedUrl, setCreateUploadedUrl] = useState("");
   const [active, setActive] = useState(true);
 
   // ----- Editar -----
@@ -69,10 +92,12 @@ const [editCategory, setEditCategory] = useState<AppCategory>("Comidas");
   const [editDescription, setEditDescription] = useState("");
   const [editActive, setEditActive] = useState(true);
 
-  const [editImageUrlInput, setEditImageUrlInput] = useState("");
-  const [editImagePreview, setEditImagePreview] = useState("");
 
-
+const [editFile, setEditFile] = useState<File | null>(null);
+const [editPreview, setEditPreview] = useState("");
+const [editUploading, setEditUploading] = useState(false);
+const [editUploadedUrl, setEditUploadedUrl] = useState("");
+const [editCurrentUrl, setEditCurrentUrl] = useState("");
   
   async function fetchMenu() {
     setLoading(true);
@@ -109,52 +134,68 @@ const [editCategory, setEditCategory] = useState<AppCategory>("Comidas");
     });
   }, [items, q]);
 
+  function clearCreateImage() {
+  setCreateFile(null);
+  setCreatePreview("");
+  setCreateUploadedUrl("");
+}
+
+function clearEditImageSelection() {
+  setEditFile(null);
+  setEditPreview("");
+  setEditUploadedUrl("");
+}
+
+
   async function createItem() {
-    if (!title.trim()) return alert("Título es requerido.");
-    const url = imageUrlInput.trim();
-    if (url && !isHttpUrl(url)) return alert("La URL de imagen debe iniciar con http/https.");
-    const p = price === "" ? undefined : Number(price);
-    if (p != null && (!Number.isFinite(p) || p < 0)) return alert("Precio inválido.");
+  if (!title.trim()) return alert("Título es requerido.");
 
-    setCreating(true);
-    try {
-      const res = await fetch(BASE, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": String(POS_KEY || ""),
-        },
-        body: JSON.stringify({
-          title: title.trim(),
-          category: category.trim() || undefined,
-          price: p,
-          description: description.trim() || undefined,
-          imageUrl: url || undefined,
-          active,
-        }),
-      });
+  if (createUploading) return alert("Espera a que termine de subir la imagen.");
+  if (createFile && !createUploadedUrl) return alert("Seleccionaste imagen pero no se subió.");
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
+  const p = price === "" ? undefined : Number(price);
+  if (p != null && (!Number.isFinite(p) || p < 0)) return alert("Precio inválido.");
 
-      // limpiar
-      setTitle("");
-      setCategory("Comidas");
-      setPrice("");
-      setDescription("");
-      setImageUrlInput("");
-      setImagePreview("");
-      setActive(true);
-      setCreateOpen(false);
+  const finalImageUrl = createUploadedUrl || undefined;
 
-      await fetchMenu();
-    } catch (e: any) {
-      console.error(e);
-      alert(`No se pudo crear: ${e?.message || "Error"}`);
-    } finally {
-      setCreating(false);
-    }
+  setCreating(true);
+  try {
+    const res = await fetch(BASE, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": String(POS_KEY || ""),
+      },
+      body: JSON.stringify({
+        title: title.trim(),
+        category: category.trim() || undefined,
+        price: p,
+        description: description.trim() || undefined,
+        imageUrl: finalImageUrl,
+        active,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
+
+    // limpiar
+    setTitle("");
+    setCategory("Comidas");
+    setPrice("");
+    setDescription("");
+    setActive(true);
+    clearCreateImage();
+
+    setCreateOpen(false);
+    await fetchMenu();
+  } catch (e: any) {
+    console.error(e);
+    alert(`No se pudo crear: ${e?.message || "Error"}`);
+  } finally {
+    setCreating(false);
   }
+}
 
   function normalizeCat(raw?: string): AppCategory {
   const v = String(raw || "").trim().toLowerCase();
@@ -173,8 +214,10 @@ function openEdit(p: AppMenuItem) {
   setEditDescription(p.description || "");
   setEditActive(p.active !== false);
 
-  setEditImageUrlInput(p.imageUrl || "");
-  setEditImagePreview(toDisplayUrl(p));
+  setEditCurrentUrl(p.imageUrl || "");
+  setEditPreview(p.imageUrl ? toDisplayUrl(p) : "");
+
+  clearEditImageSelection();
 
   setEditOpen(true);
   setCreateOpen(false);
@@ -182,59 +225,62 @@ function openEdit(p: AppMenuItem) {
 
 
   function closeEdit() {
-    setEditOpen(false);
-    setEditId(null);
-    setEditTitle("");
-    setEditCategory("Comidas");
-    setEditPrice("");
-    setEditDescription("");
-    setEditActive(true);
-    setEditImageUrlInput("");
-    setEditImagePreview("");
-  }
+  setEditOpen(false);
+  setEditId(null);
+  setEditTitle("");
+  setEditCategory("Comidas");
+  setEditPrice("");
+  setEditDescription("");
+  setEditActive(true);
+
+  setEditCurrentUrl("");
+  clearEditImageSelection();
+}
 
   async function saveEdit() {
-    if (!editId) return;
-    if (!editTitle.trim()) return alert("Título es requerido.");
+  if (!editId) return;
+  if (!editTitle.trim()) return alert("Título es requerido.");
+  if (editUploading) return alert("Espera a que termine de subir la imagen.");
 
-    const url = editImageUrlInput.trim();
-    if (url && !isHttpUrl(url)) return alert("La URL de imagen debe iniciar con http/https.");
+  const p = editPrice === "" ? undefined : Number(editPrice);
+  if (p != null && (!Number.isFinite(p) || p < 0)) return alert("Precio inválido.");
 
-    const p = editPrice === "" ? undefined : Number(editPrice);
-    if (p != null && (!Number.isFinite(p) || p < 0)) return alert("Precio inválido.");
+  setEditing(true);
+  try {
+    const patch: any = {
+      title: editTitle.trim(),
+      category: editCategory.trim() || undefined,
+      price: p,
+      description: editDescription.trim() || undefined,
+      active: editActive,
+    };
 
-    setEditing(true);
-    try {
-      const patch: any = {
-        title: editTitle.trim(),
-        category: editCategory.trim() || undefined,
-        price: p,
-        description: editDescription.trim() || undefined,
-        active: editActive,
-        imageUrl: url || undefined,
-      };
+    const nextImageUrl =
+      editUploadedUrl ? editUploadedUrl : (editCurrentUrl.trim() ? editCurrentUrl.trim() : undefined);
 
-      const res = await fetch(`${BASE}/${editId}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": String(POS_KEY || ""),
-        },
-        body: JSON.stringify(patch),
-      });
+    patch.imageUrl = nextImageUrl;
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
+    const res = await fetch(`${BASE}/${editId}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": String(POS_KEY || ""),
+      },
+      body: JSON.stringify(patch),
+    });
 
-      await fetchMenu();
-      closeEdit();
-    } catch (e: any) {
-      console.error(e);
-      alert(`No se pudo actualizar: ${e?.message || "Error"}`);
-    } finally {
-      setEditing(false);
-    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
+
+    await fetchMenu();
+    closeEdit();
+  } catch (e: any) {
+    console.error(e);
+    alert(`No se pudo actualizar: ${e?.message || "Error"}`);
+  } finally {
+    setEditing(false);
   }
+}
 
   async function disableItem(id: string) {
     if (!window.confirm("¿Eliminar/Desactivar este item?")) return;
@@ -351,33 +397,48 @@ function openEdit(p: AppMenuItem) {
             </div>
 
             <div className="md:col-span-2">
-              <label className="text-sm font-medium">Imagen (URL)</label>
-              <input
-                type="url"
-                className="mt-1 w-full rounded border p-2"
-                placeholder="https://.../imagen.jpg"
-                value={imageUrlInput}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setImageUrlInput(v);
-                  setImagePreview(v.trim());
-                }}
-                disabled={creating}
-              />
+  <label className="text-sm font-medium">Imagen</label>
 
-              {imagePreview ? (
-                <img
-                  src={imagePreview}
-                  alt="preview"
-                  className="mt-3 h-40 w-full rounded-xl object-cover"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.display = "none";
-                  }}
-                />
-              ) : (
-                <div className="mt-1 text-xs text-gray-500">Pega una URL pública (http/https).</div>
-              )}
-            </div>
+  <input
+    type="file"
+    accept="image/*"
+    disabled={creating || createUploading}
+    onChange={async (e) => {
+      const f = e.target.files?.[0] || null;
+      setCreateFile(f);
+      setCreateUploadedUrl("");
+
+      if (!f) {
+        setCreatePreview("");
+        return;
+      }
+
+      setLocalPreviewFromFile(f, setCreatePreview);
+
+      setCreateUploading(true);
+      try {
+        const url = await uploadAppMenuImage(f);
+        setCreateUploadedUrl(url);
+        setCreatePreview(url);
+      } catch (err: any) {
+        console.error(err);
+        alert(`No se pudo subir la imagen: ${err?.message || "Error"}`);
+      } finally {
+        setCreateUploading(false);
+      }
+    }}
+  />
+
+  {createPreview ? (
+    <img src={createPreview} alt="preview" className="mt-3 h-40 w-full rounded-xl object-cover" />
+  ) : (
+    <div className="mt-1 text-xs text-gray-500">Selecciona una imagen.</div>
+  )}
+
+  {createUploadedUrl ? (
+    <div className="mt-2 text-xs text-emerald-700">✅ Imagen subida.</div>
+  ) : null}
+</div>
 
             <div className="flex items-center gap-2">
               <input
@@ -475,32 +536,60 @@ function openEdit(p: AppMenuItem) {
             </div>
 
             <div className="md:col-span-2">
-              <label className="text-sm font-medium">Imagen (URL)</label>
-              <input
-                type="url"
-                className="mt-1 w-full rounded border p-2"
-                value={editImageUrlInput}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setEditImageUrlInput(v);
-                  setEditImagePreview(v.trim());
-                }}
-                disabled={editing}
-              />
+  <label className="text-sm font-medium">Imagen</label>
 
-              {editImagePreview ? (
-                <img
-                  src={editImagePreview}
-                  alt="preview"
-                  className="mt-3 h-40 w-full rounded-xl object-cover"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.display = "none";
-                  }}
-                />
-              ) : (
-                <div className="mt-1 text-xs text-gray-500">Sin imagen</div>
-              )}
-            </div>
+  <input
+    type="file"
+    accept="image/*"
+    disabled={editing || editUploading}
+    onChange={async (e) => {
+      const f = e.target.files?.[0] || null;
+      setEditFile(f);
+      setEditUploadedUrl("");
+
+      if (!f) return;
+
+      setLocalPreviewFromFile(f, setEditPreview);
+
+      setEditUploading(true);
+      try {
+        const url = await uploadAppMenuImage(f);
+        setEditUploadedUrl(url);
+        setEditPreview(url);
+      } catch (err: any) {
+        console.error(err);
+        alert(`No se pudo subir la imagen: ${err?.message || "Error"}`);
+      } finally {
+        setEditUploading(false);
+      }
+    }}
+  />
+
+  <button
+    type="button"
+    className="mt-2 rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
+    disabled={editing || editUploading}
+    onClick={() => {
+      setEditCurrentUrl("");
+      clearEditImageSelection();
+      setEditPreview("");
+    }}
+  >
+    Quitar imagen
+  </button>
+
+  {editPreview ? (
+    <img src={editPreview} alt="preview" className="mt-3 h-40 w-full rounded-xl object-cover" />
+  ) : (
+    <div className="mt-1 text-xs text-gray-500">Sin imagen</div>
+  )}
+
+  {editUploadedUrl ? (
+    <div className="mt-2 text-xs text-emerald-700">
+      ✅ Imagen nueva subida (se guardará al dar “Guardar cambios”).
+    </div>
+  ) : null}
+</div>
 
             <div className="flex items-center gap-2">
               <input
