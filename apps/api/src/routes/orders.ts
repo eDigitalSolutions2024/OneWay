@@ -398,18 +398,51 @@ async function buildCustomerTicket80mm(
   doc.font('Helvetica').fontSize(normalFont)
   const maxNameLen = compact ? 54 : 52
   for (const it of (order.items || [])) {
-    const qty = Number(it.qty || 1)
-    const name = String(it.nameSnapshot || it.name || 'Producto').trim()
-    const line = `${qty} x ${name.length > maxNameLen ? name.slice(0, maxNameLen - 1) + '…' : name}`
-    const amt = (qty * Number(it.unitPrice || 0)).toFixed(2)
+    const qty = Number(it.qty || 1);
 
-    doc.text(line, MARGIN, doc.y, {
-      width: COL_NAME_W, align: 'left', lineGap: -0.6
-    })
-    doc.text(`$${amt}`, MARGIN + COL_NAME_W, doc.y, {
-      width: COL_AMT_W, align: 'right', lineGap: -0.6
-    })
-    doc.moveDown(compact ? 0.02 : 0.04)
+    const name = String(it.nameSnapshot || it.name || 'Producto').trim();
+    const milk = String(it.milkType || '').trim();
+    //const milkSuffix = milk ? ` (${milk})` : '';
+
+    const unitBase = Number(it.unitPrice || 0);
+    const baseAmt = +(qty * unitBase).toFixed(2);
+
+    const mods = Array.isArray(it.modifiersApplied) ? it.modifiersApplied : [];
+    const milkExtraPerUnit = mods
+      .filter((m: any) => String(m?.name || '').toLowerCase().startsWith('leche:'))
+      .reduce((acc: number, m: any) => acc + (Number(m?.priceDelta) || 0), 0);
+
+    const milkExtraAmt = +(qty * milkExtraPerUnit).toFixed(2);
+
+    // ✅ Línea principal: base
+    const line = `${qty} x ${name}`;   
+    doc.text(line, MARGIN, doc.y, { width: COL_NAME_W, align: 'left', lineGap: -0.6 });
+    doc.text(`$${baseAmt.toFixed(2)}`, MARGIN + COL_NAME_W, doc.y, { width: COL_AMT_W, align: 'right', lineGap: -0.6 });
+
+    // ✅ Línea chiquita: + leche (en dos columnas)
+if (milkExtraAmt > 0) {
+  doc.moveDown(0.02);
+  doc.font('Helvetica-Oblique').fontSize(smallFont);
+
+  const milkLabel = milk ? ` ${milk}` : '';
+  const yPos = doc.y; // 👈 congela la Y para que ambos textos queden en el mismo renglón
+
+  // Izquierda: concepto
+  doc.text(`+ leche${milkLabel}`, MARGIN, yPos, {
+    width: COL_NAME_W,
+    align: 'left',
+  });
+
+  // Derecha: importe
+  doc.text(`+ $${milkExtraAmt.toFixed(2)}`, MARGIN + COL_NAME_W, yPos, {
+    width: COL_AMT_W,
+    align: 'right',
+  });
+
+  doc.font('Helvetica').fontSize(normalFont);
+}
+
+    doc.moveDown(compact ? 0.02 : 0.04);
   }
 
   doc.moveDown(compact ? 0.14 : 0.18)

@@ -332,6 +332,10 @@ function ensureShiftOrWarn(): boolean {
     { key: "coco", label: "Coco" },
   ];
 
+  const MILK_UPCHARGE = 10;
+
+  const PREMIUM_MILKS = new Set<MilkType>(["soya", "almendra", "coco"]);
+
   // Cobro
   const [openOrders, setOpenOrders] = useState<Order[]>([]);
   const [payMethod, setPayMethod] = useState<PayMethod>("Efectivo");
@@ -772,7 +776,26 @@ function addProductToDraft(p: any) {
   function updateMilkType(i: number, value: MilkType | null) {
     setDraftItems((prev) => {
       const copy = [...prev];
-      copy[i] = { ...copy[i], milkType: value };
+      const it = copy[i];
+
+      // 1) limpia modifiers previos de leche
+      const prevMods = Array.isArray(it.modifiersApplied) ? it.modifiersApplied : [];
+      const modsNoMilk = prevMods.filter((m) => !String(m?.name || "").toLowerCase().startsWith("leche:"));
+
+      // 2) si es premium, agrega el modifier de leche
+      const nextMods = [...modsNoMilk];
+      if (value && PREMIUM_MILKS.has(value)) {
+        nextMods.push({
+          name: `Leche: ${value}`,     // ej. "Leche: soya"
+          priceDelta: MILK_UPCHARGE,   // 10
+        });
+      }
+
+      copy[i] = {
+        ...it,
+        milkType: value,
+        modifiersApplied: nextMods.length ? nextMods : undefined, // opcional
+      };
       return copy;
     });
   }
