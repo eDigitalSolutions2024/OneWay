@@ -29,17 +29,19 @@ async function uploadPromoImage(file: File) {
 
   const res = await fetch(`${API}/api/uploads/promo-image`, {
     method: "POST",
-    headers: {
-      // ✅ mismo header que usas en /api/promos (ajusta si requirePosKey usa otro)
-      "x-api-key": POS_KEY,
-    },
+    headers: { "x-api-key": POS_KEY },
     body: fd,
   });
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
-  if (!(data as any)?.imageUrl) throw new Error("UPLOAD_NO_URL");
-  return (data as any).imageUrl as string; // URL pública absoluta
+  const raw = await res.text(); // 👈 siempre captura respuesta
+  let data: any = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch {}
+
+  if (!res.ok) {
+    throw new Error(data?.detail || data?.error || raw || `HTTP ${res.status}`);
+  }
+  if (!data?.imageUrl) throw new Error("UPLOAD_NO_URL");
+  return data.imageUrl as string;
 }
 
 export default function PromosTab() {

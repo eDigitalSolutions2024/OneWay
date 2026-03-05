@@ -38,14 +38,19 @@ async function uploadAppMenuImage(file: File) {
 
   const res = await fetch(`${API}/api/uploads/promo-image`, {
     method: "POST",
-    headers: { "x-api-key": String(POS_KEY || "") },
+    headers: { "x-api-key": POS_KEY },
     body: fd,
   });
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as any)?.detail || (data as any)?.error || `HTTP ${res.status}`);
-  if (!(data as any)?.imageUrl) throw new Error("UPLOAD_NO_URL");
-  return (data as any).imageUrl as string;
+  const raw = await res.text(); // 👈 siempre captura respuesta
+  let data: any = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch {}
+
+  if (!res.ok) {
+    throw new Error(data?.detail || data?.error || raw || `HTTP ${res.status}`);
+  }
+  if (!data?.imageUrl) throw new Error("UPLOAD_NO_URL");
+  return data.imageUrl as string;
 }
 
 function setLocalPreviewFromFile(file: File, setPreview: (s: string) => void) {
