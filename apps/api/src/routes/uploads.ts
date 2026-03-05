@@ -35,7 +35,7 @@ function fileFilter(_req: any, file: any, cb: any) {
 
 const upload = multer({
   storage: multer.memoryStorage(), // ✅ en memoria para mandarlo por FTP
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  limits: { fileSize: 30 * 1024 * 1024 }, // 30MB
   fileFilter: (_req: any, file: any, cb: any) => {
     if (!file.mimetype?.startsWith("image/")) return cb(new Error("ONLY_IMAGES"));
     cb(null, true);
