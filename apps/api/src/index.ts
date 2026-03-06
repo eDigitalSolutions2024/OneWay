@@ -27,7 +27,7 @@ import promosRoutes from "./routes/promos";
 import uploadsRoutes from "./routes/uploads";
 import pointsRoutes from "./routes/points";
 import appMenu from "./routes/appMenu";
-
+import appMenuOptionsRouter from "./routes/appMenuOptions";
 const app = express();
 
 // ✅ CORS para Vite (puerto 5173). Agrega más orígenes si usas otros hosts.
@@ -110,6 +110,7 @@ if (APP_MODE !== "bridge") {
   app.use('/api/uploads', uploadsRoutes);
   app.use("/api/points", pointsRoutes);
   app.use('/api', api);
+  app.use("/api/app-menu-options", appMenuOptionsRouter);
 }
 
 app.use('/api/promos', promosRoutes);

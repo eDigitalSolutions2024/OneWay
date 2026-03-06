@@ -1,5 +1,21 @@
 import React, { useEffect, useMemo, useState } from "react";
 
+type AppMenuOptionDoc = {
+  _id: string;
+  kind: "milk" | "temp" | "flavor";
+  label: string;
+  active: boolean;
+  sortOrder: number;
+};
+
+
+type AppMenuOptions = {
+  milk?: { enabled: boolean; choices: string[] };
+  temp?: { enabled: boolean; choices: string[] };
+  // ✅ NUEVO
+  flavors?: { enabled: boolean; choices: string[]; multiple?: boolean };
+};
+
 type AppMenuItem = {
   _id: string;
   title: string;
@@ -8,10 +24,24 @@ type AppMenuItem = {
   price?: number;
   imageUrl?: string;
   active?: boolean;
+  options?: AppMenuOptions; // ✅ NUEVO
   createdAt?: string;
   updatedAt?: string;
 };
 
+/*const MILK_CHOICES = ["Entera", "Light", "Deslactosada", "Almendra", "Avena"] as const;
+const TEMP_CHOICES = ["Caliente", "Frío"] as const;
+const FLAVOR_CHOICES = [
+  "Vainilla",
+  "Chocolate",
+  "Fresa",
+  "Oreo",
+  "Moka",
+  "Caramelo",
+  "Mazapán",
+  "Plátano",
+] as const;
+*/
 const API = import.meta.env.VITE_API_URL;
 const POS_KEY = import.meta.env.VITE_POS_API_KEY;
 
@@ -61,7 +91,14 @@ function setLocalPreviewFromFile(file: File, setPreview: (s: string) => void) {
 const APP_CATEGORIES = ["Bebidas", "Desayunos", "Comidas", "Postres", "General"] as const;
 type AppCategory = (typeof APP_CATEGORIES)[number];
 
-
+function toggleChoice(
+  setter: React.Dispatch<React.SetStateAction<string[]>>,
+  value: string
+) {
+  setter((prev) =>
+    prev.includes(value) ? prev.filter((x) => x !== value) : [...prev, value]
+  );
+}
 
 export default function AppMenuSection() {
   const [loading, setLoading] = useState(false);
@@ -103,7 +140,38 @@ const [editPreview, setEditPreview] = useState("");
 const [editUploading, setEditUploading] = useState(false);
 const [editUploadedUrl, setEditUploadedUrl] = useState("");
 const [editCurrentUrl, setEditCurrentUrl] = useState("");
+
+const [createMilkEnabled, setCreateMilkEnabled] = useState(false);
+const [createMilkChoices, setCreateMilkChoices] = useState<string[]>(["Entera"]);
+
+const [createTempEnabled, setCreateTempEnabled] = useState(false);
+const [createTempChoices, setCreateTempChoices] = useState<string[]>(["Caliente", "Frío"]);
+
+const [editMilkEnabled, setEditMilkEnabled] = useState(false);
+const [editMilkChoices, setEditMilkChoices] = useState<string[]>([]);
+
+const [editTempEnabled, setEditTempEnabled] = useState(false);
+const [editTempChoices, setEditTempChoices] = useState<string[]>([]);
+
+const [createFlavorsEnabled, setCreateFlavorsEnabled] = useState(false);
+const [createFlavorChoices, setCreateFlavorChoices] = useState<string[]>([]);
+const [createFlavorsMultiple, setCreateFlavorsMultiple] = useState(false);
+
+const [editFlavorsEnabled, setEditFlavorsEnabled] = useState(false);
+const [editFlavorChoices, setEditFlavorChoices] = useState<string[]>([]);
+const [editFlavorsMultiple, setEditFlavorsMultiple] = useState(false);
   
+
+const [milkCatalog, setMilkCatalog] = useState<AppMenuOptionDoc[]>([]);
+const [tempCatalog, setTempCatalog] = useState<AppMenuOptionDoc[]>([]);
+const [flavorCatalog, setFlavorCatalog] = useState<AppMenuOptionDoc[]>([]);
+
+
+const [catalogOpen, setCatalogOpen] = useState(false);
+const [catalogKind, setCatalogKind] = useState<"milk" | "temp" | "flavor">("milk");
+const [catalogLabel, setCatalogLabel] = useState("");
+const [catalogSaving, setCatalogSaving] = useState(false);
+
   async function fetchMenu() {
     setLoading(true);
     setError(null);
@@ -123,8 +191,88 @@ const [editCurrentUrl, setEditCurrentUrl] = useState("");
     }
   }
 
+
+  async function fetchCatalog() {
+  try {
+    const headers: Record<string, string> = {};
+    if (POS_KEY) headers["x-api-key"] = String(POS_KEY);
+
+    const [milkRes, tempRes, flavorRes] = await Promise.all([
+      fetch(`${API}/api/app-menu-options?kind=milk&active=true`, { headers, cache: "no-store" }),
+      fetch(`${API}/api/app-menu-options?kind=temp&active=true`, { headers, cache: "no-store" }),
+      fetch(`${API}/api/app-menu-options?kind=flavor&active=true`, { headers, cache: "no-store" }),
+    ]);
+
+    const milk = await milkRes.json().catch(() => []);
+    const temp = await tempRes.json().catch(() => []);
+    const flav = await flavorRes.json().catch(() => []);
+
+    setMilkCatalog(Array.isArray(milk) ? milk : []);
+    setTempCatalog(Array.isArray(temp) ? temp : []);
+    setFlavorCatalog(Array.isArray(flav) ? flav : []);
+  } catch (e) {
+    console.error(e);
+    setMilkCatalog([]);
+    setTempCatalog([]);
+    setFlavorCatalog([]);
+  }
+}
+
+async function createCatalogOption() {
+  const label = catalogLabel.trim();
+  if (!label) return alert("Escribe un nombre para la opción.");
+
+  setCatalogSaving(true);
+  try {
+    const res = await fetch(`${API}/api/app-menu-options`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": String(POS_KEY || ""),
+      },
+      body: JSON.stringify({
+        kind: catalogKind,
+        label,
+        active: true,
+        sortOrder: 0,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
+
+    setCatalogLabel("");
+    await fetchCatalog();
+  } catch (e: any) {
+    console.error(e);
+    alert(`No se pudo crear la opción: ${e?.message || "Error"}`);
+  } finally {
+    setCatalogSaving(false);
+  }
+}
+
+async function disableCatalogOption(id: string) {
+  try {
+    const res = await fetch(`${API}/api/app-menu-options/${id}`, {
+      method: "DELETE",
+      headers: {
+        "x-api-key": String(POS_KEY || ""),
+      },
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
+
+    await fetchCatalog();
+  } catch (e: any) {
+    console.error(e);
+    alert(`No se pudo desactivar la opción: ${e?.message || "Error"}`);
+  }
+}
+
   useEffect(() => {
     fetchMenu();
+    fetchCatalog();
   }, []);
 
   const filtered = useMemo(() => {
@@ -154,6 +302,8 @@ function clearEditImageSelection() {
 
   async function createItem() {
   if (!title.trim()) return alert("Título es requerido.");
+    if (createFlavorsEnabled && createFlavorChoices.length === 0)
+  return alert("Selecciona al menos un sabor.");
 
   if (createUploading) return alert("Espera a que termine de subir la imagen.");
   if (createFile && !createUploadedUrl) return alert("Seleccionaste imagen pero no se subió.");
@@ -162,6 +312,41 @@ function clearEditImageSelection() {
   if (p != null && (!Number.isFinite(p) || p < 0)) return alert("Precio inválido.");
 
   const finalImageUrl = createUploadedUrl || undefined;
+
+
+  // ✅ options solo para Bebidas
+if (category === "Bebidas") {
+  if (createMilkEnabled && createMilkChoices.length === 0)
+    return alert("Selecciona al menos un tipo de leche.");
+  if (createTempEnabled && createTempChoices.length === 0)
+    return alert("Selecciona al menos una opción de temperatura.");
+}
+
+const options: AppMenuOptions = {
+  // leche/temp solo para Bebidas
+  ...(category === "Bebidas"
+    ? {
+        milk: { enabled: createMilkEnabled, choices: createMilkChoices },
+        temp: { enabled: createTempEnabled, choices: createTempChoices },
+      }
+    : {}),
+
+  // ✅ sabores para cualquiera
+  flavors: {
+    enabled: createFlavorsEnabled,
+    choices: createFlavorChoices,
+    multiple: createFlavorsMultiple,
+  },
+};
+
+// si NO hay nada habilitado, no mandes options
+const hasAnyOptionEnabled =
+  (options.milk?.enabled || false) ||
+  (options.temp?.enabled || false) ||
+  (options.flavors?.enabled || false);
+
+const finalOptions = hasAnyOptionEnabled ? options : undefined;
+
 
   setCreating(true);
   try {
@@ -178,6 +363,7 @@ function clearEditImageSelection() {
         description: description.trim() || undefined,
         imageUrl: finalImageUrl,
         active,
+        options: finalOptions,
       }),
     });
 
@@ -191,7 +377,13 @@ function clearEditImageSelection() {
     setDescription("");
     setActive(true);
     clearCreateImage();
-
+    setCreateMilkEnabled(false);
+setCreateMilkChoices(["Entera"]);
+setCreateTempEnabled(false);
+setCreateTempChoices(["Caliente", "Frío"]);
+setCreateFlavorsEnabled(false);
+setCreateFlavorChoices([]);
+setCreateFlavorsMultiple(false);
     setCreateOpen(false);
     await fetchMenu();
   } catch (e: any) {
@@ -214,7 +406,39 @@ function clearEditImageSelection() {
 function openEdit(p: AppMenuItem) {
   setEditId(p._id);
   setEditTitle(p.title || "");
-  setEditCategory(normalizeCat(p.category));
+
+  const cat = normalizeCat(p.category);
+  setEditCategory(cat);
+
+  const opt = p.options || {};
+
+  // ✅ Sabores (aplica para cualquier categoría)
+  setEditFlavorsEnabled(!!opt.flavors?.enabled);
+  setEditFlavorChoices(
+    Array.isArray(opt.flavors?.choices) ? opt.flavors!.choices : []
+  );
+  setEditFlavorsMultiple(!!opt.flavors?.multiple);
+
+  // ✅ Opciones de bebida
+  if (cat === "Bebidas") {
+    setEditMilkEnabled(!!opt.milk?.enabled);
+    setEditMilkChoices(
+      Array.isArray(opt.milk?.choices) ? opt.milk!.choices : []
+    );
+
+    setEditTempEnabled(!!opt.temp?.enabled);
+    setEditTempChoices(
+      Array.isArray(opt.temp?.choices)
+        ? opt.temp!.choices
+        : ["Caliente", "Frío"]
+    );
+  } else {
+    setEditMilkEnabled(false);
+    setEditMilkChoices([]);
+    setEditTempEnabled(false);
+    setEditTempChoices([]);
+  }
+
   setEditPrice(Number.isFinite(Number(p.price)) ? Number(p.price) : "");
   setEditDescription(p.description || "");
   setEditActive(p.active !== false);
@@ -228,7 +452,6 @@ function openEdit(p: AppMenuItem) {
   setCreateOpen(false);
 }
 
-
   function closeEdit() {
   setEditOpen(false);
   setEditId(null);
@@ -237,9 +460,15 @@ function openEdit(p: AppMenuItem) {
   setEditPrice("");
   setEditDescription("");
   setEditActive(true);
-
+setEditFlavorsEnabled(false);
+setEditFlavorChoices([]);
+setEditFlavorsMultiple(false);
   setEditCurrentUrl("");
   clearEditImageSelection();
+  setEditMilkEnabled(false);
+setEditMilkChoices([]);
+setEditTempEnabled(false);
+setEditTempChoices([]);
 }
 
   async function saveEdit() {
@@ -259,6 +488,33 @@ function openEdit(p: AppMenuItem) {
       description: editDescription.trim() || undefined,
       active: editActive,
     };
+
+
+
+if (editFlavorsEnabled && editFlavorChoices.length === 0)
+  return alert("Selecciona al menos un sabor.");
+
+patch.options = {
+  ...(editCategory === "Bebidas"
+    ? {
+        milk: { enabled: editMilkEnabled, choices: editMilkChoices },
+        temp: { enabled: editTempEnabled, choices: editTempChoices },
+      }
+    : {}),
+  flavors: {
+    enabled: editFlavorsEnabled,
+    choices: editFlavorChoices,
+    multiple: editFlavorsMultiple,
+  },
+};
+
+// si nada está habilitado, bórralo
+const hasAny =
+  (patch.options.milk?.enabled || false) ||
+  (patch.options.temp?.enabled || false) ||
+  (patch.options.flavors?.enabled || false);
+
+if (!hasAny) patch.options = undefined;
 
     const nextImageUrl =
       editUploadedUrl ? editUploadedUrl : (editCurrentUrl.trim() ? editCurrentUrl.trim() : undefined);
@@ -366,13 +622,131 @@ function openEdit(p: AppMenuItem) {
   <select
     className="mt-1 w-full rounded border p-2"
     value={category}
-    onChange={(e) => setCategory(e.target.value as AppCategory)}
+    onChange={(e) => {
+  const next = e.target.value as AppCategory;
+  setCategory(next);
+
+  // reset “Opciones para Bebida” cuando cambias de categoría
+  if (next !== "Bebidas") {
+    setCreateMilkEnabled(false);
+    setCreateMilkChoices(["Entera"]);
+    setCreateTempEnabled(false);
+    setCreateTempChoices(["Caliente", "Frío"]);
+  }
+}}
     disabled={creating}
   >
     {APP_CATEGORIES.map((c) => (
       <option key={c} value={c}>{c}</option>
     ))}
   </select>
+</div>
+
+{category === "Bebidas" && (
+  <div className="md:col-span-2 rounded-xl border p-3">
+    <div className="mb-2 text-sm font-semibold">Opciones para Bebida</div>
+
+    {/* Leche */}
+    <div className="mb-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={createMilkEnabled}
+          onChange={(e) => setCreateMilkEnabled(e.target.checked)}
+          disabled={creating}
+        />
+        Pedir tipo de leche
+      </label>
+
+      {createMilkEnabled && (
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {milkCatalog.map((o) => (
+  <label key={o._id} className="flex items-center gap-2 text-sm">
+    <input
+      type="checkbox"
+      checked={createMilkChoices.includes(o.label)}
+      onChange={() => toggleChoice(setCreateMilkChoices, o.label)}
+      disabled={creating}
+    />
+    {o.label}
+  </label>
+))}
+        </div>
+      )}
+    </div>
+
+    {/* Temp */}
+    <div>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={createTempEnabled}
+          onChange={(e) => setCreateTempEnabled(e.target.checked)}
+          disabled={creating}
+        />
+        Pedir caliente / frío
+      </label>
+
+      {createTempEnabled && (
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {tempCatalog.map((o) => (
+  <label key={o._id} className="flex items-center gap-2 text-sm">
+    <input
+      type="checkbox"
+      checked={createTempChoices.includes(o.label)}
+onChange={() => toggleChoice(setCreateTempChoices, o.label)}
+      disabled={creating}
+    />
+    {o.label}
+  </label>
+))}
+        </div>
+      )}
+    </div>
+  </div>
+)}
+
+{/* ✅ Sabores (aplica para cualquier categoría) */}
+<div className="md:col-span-2 rounded-xl border p-3">
+  <div className="mb-2 text-sm font-semibold">Sabores</div>
+
+  <label className="flex items-center gap-2 text-sm">
+    <input
+      type="checkbox"
+      checked={createFlavorsEnabled}
+      onChange={(e) => setCreateFlavorsEnabled(e.target.checked)}
+      disabled={creating}
+    />
+    Pedir sabor
+  </label>
+
+  {createFlavorsEnabled && (
+    <>
+      <label className="mt-2 flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={createFlavorsMultiple}
+          onChange={(e) => setCreateFlavorsMultiple(e.target.checked)}
+          disabled={creating}
+        />
+        Permitir más de un sabor
+      </label>
+
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {flavorCatalog.map((o) => (
+  <label key={o._id} className="flex items-center gap-2 text-sm">
+    <input
+      type="checkbox"
+      checked={createFlavorChoices.includes(o.label)}
+onChange={() => toggleChoice(setCreateFlavorChoices, o.label)}
+      disabled={creating}
+    />
+    {o.label}
+  </label>
+))}
+      </div>
+    </>
+  )}
 </div>
 
 
@@ -505,13 +879,133 @@ function openEdit(p: AppMenuItem) {
   <select
     className="mt-1 w-full rounded border p-2"
     value={editCategory}
-    onChange={(e) => setEditCategory(e.target.value as AppCategory)}
+    onChange={(e) => {
+  const next = e.target.value as AppCategory;
+  setEditCategory(next);
+
+  if (next !== "Bebidas") {
+    setEditMilkEnabled(false);
+    setEditMilkChoices([]);
+    setEditTempEnabled(false);
+    setEditTempChoices([]);
+  } else {
+    // defaults al volver a Bebidas (opcional pero recomendado)
+    if (editTempChoices.length === 0) setEditTempChoices(["Caliente", "Frío"]);
+  }
+}}
     disabled={editing}
   >
     {APP_CATEGORIES.map((c) => (
       <option key={c} value={c}>{c}</option>
     ))}
   </select>
+</div>
+
+{editCategory === "Bebidas" && (
+  <div className="md:col-span-2 rounded-xl border p-3">
+    <div className="mb-2 text-sm font-semibold">Opciones para Bebida</div>
+
+    {/* Leche */}
+    <div className="mb-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={editMilkEnabled}
+          onChange={(e) => setEditMilkEnabled(e.target.checked)}
+          disabled={editing}
+        />
+        Pedir tipo de leche
+      </label>
+
+      {editMilkEnabled && (
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {milkCatalog.map((o) => (
+  <label key={o._id} className="flex items-center gap-2 text-sm">
+    <input
+      type="checkbox"
+      checked={editMilkChoices.includes(o.label)}
+      onChange={() => toggleChoice(setEditMilkChoices, o.label)}
+      disabled={editing}
+    />
+    {o.label}
+  </label>
+))}
+        </div>
+      )}
+    </div>
+
+    {/* Temp */}
+    <div>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={editTempEnabled}
+          onChange={(e) => setEditTempEnabled(e.target.checked)}
+          disabled={editing}
+        />
+        Pedir caliente / frío
+      </label>
+
+      {editTempEnabled && (
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {tempCatalog.map((o) => (
+  <label key={o._id} className="flex items-center gap-2 text-sm">
+    <input
+      type="checkbox"
+      checked={editTempChoices.includes(o.label)}
+      onChange={() => toggleChoice(setEditTempChoices, o.label)}
+      disabled={editing}
+    />
+    {o.label}
+  </label>
+))}
+        </div>
+      )}
+    </div>
+  </div>
+)}
+
+{/* ✅ Sabores (aplica para cualquier categoría) */}
+<div className="md:col-span-2 rounded-xl border p-3">
+  <div className="mb-2 text-sm font-semibold">Sabores</div>
+
+  <label className="flex items-center gap-2 text-sm">
+    <input
+      type="checkbox"
+      checked={editFlavorsEnabled}
+      onChange={(e) => setEditFlavorsEnabled(e.target.checked)}
+      disabled={editing}
+    />
+    Pedir sabor
+  </label>
+
+  {editFlavorsEnabled && (
+    <>
+      <label className="mt-2 flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={editFlavorsMultiple}
+          onChange={(e) => setEditFlavorsMultiple(e.target.checked)}
+          disabled={editing}
+        />
+        Permitir más de un sabor
+      </label>
+
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {flavorCatalog.map((o) => (
+  <label key={o._id} className="flex items-center gap-2 text-sm">
+    <input
+      type="checkbox"
+      checked={editFlavorChoices.includes(o.label)}
+      onChange={() => toggleChoice(setEditFlavorChoices, o.label)}
+      disabled={editing}
+    />
+    {o.label}
+  </label>
+))}
+      </div>
+    </>
+  )}
 </div>
 
 
@@ -693,6 +1187,137 @@ function openEdit(p: AppMenuItem) {
           </div>
         )}
       </div>
+
+
+      <div className="mb-4 rounded-2xl border bg-white p-4 shadow-sm">
+  <div className="mb-3 flex items-center justify-between gap-2">
+    <div className="text-base font-semibold">Catálogo de opciones</div>
+    <button
+      type="button"
+      onClick={() => setCatalogOpen((s) => !s)}
+      className="rounded-xl border px-3 py-2 text-sm"
+    >
+      {catalogOpen ? "Cerrar catálogo" : "Gestionar catálogo"}
+    </button>
+  </div>
+
+  {catalogOpen && (
+    <>
+      <div className="grid gap-3 md:grid-cols-3">
+        <div>
+          <label className="text-sm font-medium">Tipo</label>
+          <select
+            className="mt-1 w-full rounded border p-2"
+            value={catalogKind}
+            onChange={(e) =>
+              setCatalogKind(e.target.value as "milk" | "temp" | "flavor")
+            }
+            disabled={catalogSaving}
+          >
+            <option value="milk">Leche</option>
+            <option value="temp">Temperatura</option>
+            <option value="flavor">Sabor</option>
+          </select>
+        </div>
+
+        <div className="md:col-span-2">
+          <label className="text-sm font-medium">Nombre de la opción</label>
+          <div className="mt-1 flex gap-2">
+            <input
+              className="w-full rounded border p-2"
+              value={catalogLabel}
+              onChange={(e) => setCatalogLabel(e.target.value)}
+              placeholder="Ej. Almendra, Frío, Vainilla..."
+              disabled={catalogSaving}
+            />
+            <button
+              type="button"
+              onClick={createCatalogOption}
+              className="rounded-xl bg-black px-4 py-2 text-white disabled:opacity-50"
+              disabled={catalogSaving}
+            >
+              {catalogSaving ? "Guardando..." : "Agregar"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <div>
+          <div className="mb-2 text-sm font-semibold">Leches</div>
+          <div className="space-y-2">
+            {milkCatalog.map((o) => (
+              <div
+                key={o._id}
+                className="flex items-center justify-between rounded border p-2 text-sm"
+              >
+                <span>{o.label}</span>
+                <button
+                  type="button"
+                  onClick={() => disableCatalogOption(o._id)}
+                  className="rounded border px-2 py-1 text-xs"
+                >
+                  Desactivar
+                </button>
+              </div>
+            ))}
+            {milkCatalog.length === 0 && (
+              <div className="text-xs text-gray-500">Sin opciones.</div>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-2 text-sm font-semibold">Temperaturas</div>
+          <div className="space-y-2">
+            {tempCatalog.map((o) => (
+              <div
+                key={o._id}
+                className="flex items-center justify-between rounded border p-2 text-sm"
+              >
+                <span>{o.label}</span>
+                <button
+                  type="button"
+                  onClick={() => disableCatalogOption(o._id)}
+                  className="rounded border px-2 py-1 text-xs"
+                >
+                  Desactivar
+                </button>
+              </div>
+            ))}
+            {tempCatalog.length === 0 && (
+              <div className="text-xs text-gray-500">Sin opciones.</div>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-2 text-sm font-semibold">Sabores</div>
+          <div className="space-y-2">
+            {flavorCatalog.map((o) => (
+              <div
+                key={o._id}
+                className="flex items-center justify-between rounded border p-2 text-sm"
+              >
+                <span>{o.label}</span>
+                <button
+                  type="button"
+                  onClick={() => disableCatalogOption(o._id)}
+                  className="rounded border px-2 py-1 text-xs"
+                >
+                  Desactivar
+                </button>
+              </div>
+            ))}
+            {flavorCatalog.length === 0 && (
+              <div className="text-xs text-gray-500">Sin opciones.</div>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  )}
+</div>
     </section>
   );
 }

@@ -10,6 +10,27 @@ export const APP_MENU_CATEGORIES = [
   "General",
 ] as const;
 
+const drinkOptionsSchema = new Schema(
+  {
+    milk: {
+      enabled: { type: Boolean, default: false },
+      choices: { type: [String], default: [] },
+    },
+    temp: {
+      enabled: { type: Boolean, default: false },
+      choices: { type: [String], default: [] }, // ej: ["Caliente", "Frío"]
+    },
+     // ✅ NUEVO: sabores
+  flavors: {
+    enabled: { type: Boolean, default: false },
+    choices: { type: [String], default: [] },
+    // opcional: permite multi (muchas) o single (solo 1)
+    multiple: { type: Boolean, default: false },
+  },
+  },
+  { _id: false }
+);
+
 const appMenuItemSchema = new Schema(
   {
     title: { type: String, required: true, trim: true },
@@ -27,6 +48,8 @@ const appMenuItemSchema = new Schema(
     imageUrl: { type: String, trim: true, default: "" },
     active: { type: Boolean, default: true, index: true },
     sortOrder: { type: Number, default: 0, index: true },
+
+    options: { type: drinkOptionsSchema, default: undefined },
   },
   { timestamps: true }
 );
