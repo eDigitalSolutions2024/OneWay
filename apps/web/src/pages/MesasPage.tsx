@@ -4,7 +4,7 @@ import { UtensilsCrossed, Loader2, Plus, Trash2, X } from 'lucide-react'
 import MesaForm from '../ui/MesaForm'
 import axios from '../ui/api/axios' // usa la misma instancia que en el form
 
-const ADMIN_KEY = 'London1313'
+const ADMIN_KEY = 'London1213'
 const API = import.meta.env.VITE_API_URL || 'http://localhost:4000'
 
 type Table = { _id: string; name: string; status: string; currentOrderId?: string }

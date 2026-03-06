@@ -107,7 +107,7 @@ const farewellMsgs = [
 ]
 
 const r = Router()
-const ADMIN_KEY = 'London1313'
+const ADMIN_KEY = 'London1213'
 
 if (typeof (OrderModel as any)?.findOne !== 'function') {
   console.error('[BOOT] OrderModel.findOne no existe. Revisa el import de ../models/Order.js')
