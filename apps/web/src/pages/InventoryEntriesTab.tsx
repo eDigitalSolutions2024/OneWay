@@ -125,7 +125,7 @@ export default function InventoryEntriesTab({
     function addRow() {
         if (!itemId) return alert("Selecciona un insumo");
         const q = Number(qty);
-        const c = Number(unitCost);
+        const c = Number(unitCost || 1);
 
         if (!Number.isFinite(q) || q <= 0) return alert("Cantidad invalida");
         if (!Number.isFinite(c) || c <= 0) return alert("Costo unitario invalido");
@@ -273,7 +273,7 @@ export default function InventoryEntriesTab({
                         />
                     </div>
 
-                    <div className="md:col-span-3">
+                    {/*<div className="md:col-span-3">
                         <label className="text-xs text-gray-600">Costo unitario</label>
                         <input
                         className="mt-1 w-full rounded border p-2"
@@ -284,7 +284,7 @@ export default function InventoryEntriesTab({
                         onChange={(e) => setUnitCost(e.target.value)}
                         placeholder="Ej. 35.00"
                         />
-                    </div>
+                    </div>*/}
 
                     <div className="md:col-span-12 flex gap-2">
                         <button type="button" className="btn btn-primary" onClick={addRow}>
@@ -329,7 +329,7 @@ export default function InventoryEntriesTab({
                         <th className="py-2">Insumo</th>
                         <th className="py-2">Unidad</th>
                         <th className="py-2 text-right">Cantidad</th>
-                        <th className="py-2 text-right">Costo unit.</th>
+                        {/*<th className="py-2 text-right">Costo unit.</th>*/}
                         <th className="py-2 text-right">Subtotal</th>
                         <th className="py-2">Acciones</th>
                         </tr>
@@ -392,9 +392,9 @@ export default function InventoryEntriesTab({
                             <th className="py-2 px-2">Insumo</th>
                             <th className="py-2 px-2">Unidad</th>
                             <th className="py-2 px-2 text-right">Qty</th>
-                            <th className="py-2 px-2 text-right">Costo</th>
+                            {/*<th className="py-2 px-2 text-right">Costo</th>
                             <th className="py-2 px-2 text-right">Subtotal</th>
-                            <th className="py-2 px-2">Ref</th>
+                            <th className="py-2 px-2">Ref</th>*/}
                             </tr>
                         </thead>
                         <tbody>
@@ -416,8 +416,8 @@ export default function InventoryEntriesTab({
                                 </td>
                                 <td className="py-2 px-2">{h.unit}</td>
                                 <td className="py-2 px-2 text-right">{Number(h.qty).toFixed(4)}</td>
-                                <td className="py-2 px-2 text-right">${Number(h.subtotal || 0).toFixed(2)}</td>
-                                <td className="py-2 px-2">{h.ref || ""}</td>
+                                {/*<td className="py-2 px-2 text-right">${Number(h.subtotal || 0).toFixed(2)}</td>
+                                <td className="py-2 px-2">{h.ref || ""}</td>*/}
                             </tr>
                             ))}
                         </tbody>

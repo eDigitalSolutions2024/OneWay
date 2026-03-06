@@ -338,7 +338,7 @@ export default function InventorySuppliesTab({
             />
           </div>
 
-          <div className="md:col-span-2">
+          {/*<div className="md:col-span-2">
             <label className="text-xs text-gray-600">Costo prom.</label>
             <input
               className="mt-1 w-full rounded border p-2"
@@ -347,7 +347,7 @@ export default function InventorySuppliesTab({
               value={form.avgCost}
               onChange={(e) => setForm((v) => ({ ...v, avgCost: e.target.value }))}
             />
-          </div>
+          </div>*/}
 
           <div className="md:col-span-12 flex gap-2">
             <button type="button" className="btn btn-primary" onClick={submit}>
@@ -379,7 +379,7 @@ export default function InventorySuppliesTab({
               <th className="py-2">Unidad</th>
               <th className="py-2 text-right">Stock</th>
               <th className="py-2 text-right">Mín.</th>
-              <th className="py-2 text-right">Costo</th>
+              {/*<th className="py-2 text-right">Costo</th>*/}
               <th className="py-2">Acciones</th>
             </tr>
           </thead>
@@ -407,7 +407,7 @@ export default function InventorySuppliesTab({
                 <td className="py-2">{s.unit}</td>
                 <td className="py-2 text-right">{s.stockQty}</td>
                 <td className="py-2 text-right">{s.minStockQty}</td>
-                <td className="py-2 text-right">${Number(s.avgCost || 0).toFixed(2)}</td>
+                {/*<td className="py-2 text-right">${Number(s.avgCost || 0).toFixed(2)}</td>*/}
                 <td className="py-2">
                   <div className="flex flex-wrap gap-2">
                     <button
