@@ -537,6 +537,8 @@ function ensureShiftOrWarn(): boolean {
         }
       }, [tab]);
 
+    
+
   /* -------- derivados para el menú (filtro + agrupación) -------- */
  
 const menuForUI = useMemo(() => {
@@ -594,6 +596,12 @@ const menuForUI = useMemo(() => {
     const cg = Number(cashGiven || 0);
     return Math.max(0, +(cg - totalDue).toFixed(2));
   }, [cashGiven, totalDue]);
+
+  useEffect(() => {
+    if (payMethod === "Transferencia") {
+      setTxAmount(round2(totalDue));
+    }
+  }, [payMethod, totalDue]);
 
   /* -------- publicación pantalla cliente (para llevar) -------- */
   function publishToCustomerDisplay() {
@@ -915,6 +923,8 @@ async function handlePrintBill() {
   }
 }
 
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
   /* -------- pago -------- */
   async function handlePay() {
     if (!ensureShiftOrWarn()) return;
@@ -960,14 +970,24 @@ async function handlePrintBill() {
       }
 
       if (payMethod === "Transferencia") {
-        const amt = Number(txAmount || totalDue);
+        const amt = round2(Number(txAmount || 0));
+        const expected = round2(totalDue);
+
         if (!txPayer || !txBank || !txRef || !Number.isFinite(amt) || amt <= 0) {
-          alert("Completa Titular, Banco, Referencia y Monto (>0).");
+          alert("Completa Titular, Banco y Referencia.");
           return;
         }
+
+        if (amt !== expected) {
+          alert(
+            `El monto de la transferencia debe ser exacto.\nMonto esperado: ${money(expected)}`
+          );
+          return;
+        }
+
         payments.push({
           method: "Transferencia",
-          amount: amt,
+          amount: expected,
           payerName: txPayer,
           bank: txBank,
           reference: txRef,
@@ -1637,7 +1657,10 @@ setLinkOpen(false);
               </button>
               <button
                 className={`btn ${payMethod === "Transferencia" ? "btn-primary" : "btn-ghost"}`}
-                onClick={() => setPayMethod("Transferencia")}
+                onClick={() => {
+                  setPayMethod("Transferencia");
+                  setTxAmount(round2(totalDue));
+                }}
               >
                 <Banknote className="mr-2" /> Transferencia
               </button>
@@ -1725,6 +1748,7 @@ setLinkOpen(false);
                     onChange={(e) => setTxPayer(e.target.value)}
                   />
                 </div>
+
                 <div>
                   <label className="text-sm font-medium">Banco</label>
                   <input
@@ -1733,16 +1757,21 @@ setLinkOpen(false);
                     onChange={(e) => setTxBank(e.target.value)}
                   />
                 </div>
+
                 <div>
                   <label className="text-sm font-medium">Monto</label>
                   <input
                     type="number"
                     min={0}
-                    className="mt-1 w-full rounded-lg border p-2"
+                    className="mt-1 w-full rounded-lg border bg-gray-100 p-2 text-gray-700"
                     value={txAmount}
-                    onChange={(e) => setTxAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                    readOnly
                   />
+                  <div className="mt-1 text-[11px] text-gray-500">
+                    En transferencia el monto debe coincidir exactamente con el total.
+                  </div>
                 </div>
+
                 <div>
                   <label className="text-sm font-medium">Referencia</label>
                   <input
