@@ -13,6 +13,11 @@ function normalizeKind(x: any): Kind | null {
   const k = String(x ?? "").trim();
   return k === "milk" || k === "temp" || k === "flavor" ? (k as Kind) : null;
 }
+function normalizeExtraPrice(x: any) {
+  const n = Number(x ?? 0);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return n;
+}
 
 // GET /api/app-menu-options?kind=flavor&active=true
 r.get("/", async (req: Request, res: Response) => {
@@ -48,6 +53,7 @@ r.post("/", async (req: Request, res: Response) => {
       label,
       sortOrder: Number(req.body?.sortOrder ?? 0) || 0,
       active: req.body?.active !== false,
+      extraPrice: normalizeExtraPrice(req.body?.extraPrice),
     });
 
     res.status(201).json(created);
@@ -75,6 +81,9 @@ r.put("/:id", async (req: Request, res: Response) => {
 
   if (req.body?.active != null) patch.active = !!req.body.active;
   if (req.body?.sortOrder != null) patch.sortOrder = Number(req.body.sortOrder) || 0;
+  if (req.body?.extraPrice != null) {
+  patch.extraPrice = normalizeExtraPrice(req.body.extraPrice);
+}
 
   try {
     const updated = await AppMenuOptionModel.findByIdAndUpdate(req.params.id, patch, { new: true });

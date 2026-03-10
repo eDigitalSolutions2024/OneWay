@@ -6,6 +6,7 @@ type AppMenuOptionDoc = {
   label: string;
   active: boolean;
   sortOrder: number;
+  extraPrice: number;
 };
 
 
@@ -142,10 +143,10 @@ const [editUploadedUrl, setEditUploadedUrl] = useState("");
 const [editCurrentUrl, setEditCurrentUrl] = useState("");
 
 const [createMilkEnabled, setCreateMilkEnabled] = useState(false);
-const [createMilkChoices, setCreateMilkChoices] = useState<string[]>(["Entera"]);
+const [createMilkChoices, setCreateMilkChoices] = useState<string[]>([""]);
 
 const [createTempEnabled, setCreateTempEnabled] = useState(false);
-const [createTempChoices, setCreateTempChoices] = useState<string[]>(["Caliente", "Frío"]);
+const [createTempChoices, setCreateTempChoices] = useState<string[]>([""]);
 
 const [editMilkEnabled, setEditMilkEnabled] = useState(false);
 const [editMilkChoices, setEditMilkChoices] = useState<string[]>([]);
@@ -171,6 +172,8 @@ const [catalogOpen, setCatalogOpen] = useState(false);
 const [catalogKind, setCatalogKind] = useState<"milk" | "temp" | "flavor">("milk");
 const [catalogLabel, setCatalogLabel] = useState("");
 const [catalogSaving, setCatalogSaving] = useState(false);
+
+const [catalogExtraPrice, setCatalogExtraPrice] = useState<number | "">("");
 
   async function fetchMenu() {
     setLoading(true);
@@ -235,6 +238,7 @@ async function createCatalogOption() {
         label,
         active: true,
         sortOrder: 0,
+        extraPrice: catalogExtraPrice === "" ? 0 : Number(catalogExtraPrice),
       }),
     });
 
@@ -242,6 +246,7 @@ async function createCatalogOption() {
     if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
 
     setCatalogLabel("");
+    setCatalogExtraPrice("");
     await fetchCatalog();
   } catch (e: any) {
     console.error(e);
@@ -267,6 +272,31 @@ async function disableCatalogOption(id: string) {
   } catch (e: any) {
     console.error(e);
     alert(`No se pudo desactivar la opción: ${e?.message || "Error"}`);
+  }
+}
+
+
+async function updateCatalogOption(
+  id: string,
+  patch: { label?: string; extraPrice?: number; active?: boolean; sortOrder?: number }
+) {
+  try {
+    const res = await fetch(`${API}/api/app-menu-options/${id}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": String(POS_KEY || ""),
+      },
+      body: JSON.stringify(patch),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((data as any)?.error || `HTTP ${res.status}`);
+
+    await fetchCatalog();
+  } catch (e: any) {
+    console.error(e);
+    alert(`No se pudo actualizar la opción: ${e?.message || "Error"}`);
   }
 }
 
@@ -1203,44 +1233,61 @@ onChange={() => toggleChoice(setCreateFlavorChoices, o.label)}
 
   {catalogOpen && (
     <>
-      <div className="grid gap-3 md:grid-cols-3">
-        <div>
-          <label className="text-sm font-medium">Tipo</label>
-          <select
-            className="mt-1 w-full rounded border p-2"
-            value={catalogKind}
-            onChange={(e) =>
-              setCatalogKind(e.target.value as "milk" | "temp" | "flavor")
-            }
-            disabled={catalogSaving}
-          >
-            <option value="milk">Leche</option>
-            <option value="temp">Temperatura</option>
-            <option value="flavor">Sabor</option>
-          </select>
-        </div>
+      <div className="grid gap-3 md:grid-cols-4">
+  <div>
+    <label className="text-sm font-medium">Tipo</label>
+    <select
+      className="mt-1 w-full rounded border p-2"
+      value={catalogKind}
+      onChange={(e) =>
+        setCatalogKind(e.target.value as "milk" | "temp" | "flavor")
+      }
+      disabled={catalogSaving}
+    >
+      <option value="milk">Leche</option>
+      <option value="temp">Temperatura</option>
+      <option value="flavor">Sabor</option>
+    </select>
+  </div>
 
-        <div className="md:col-span-2">
-          <label className="text-sm font-medium">Nombre de la opción</label>
-          <div className="mt-1 flex gap-2">
-            <input
-              className="w-full rounded border p-2"
-              value={catalogLabel}
-              onChange={(e) => setCatalogLabel(e.target.value)}
-              placeholder="Ej. Almendra, Frío, Vainilla..."
-              disabled={catalogSaving}
-            />
-            <button
-              type="button"
-              onClick={createCatalogOption}
-              className="rounded-xl bg-black px-4 py-2 text-white disabled:opacity-50"
-              disabled={catalogSaving}
-            >
-              {catalogSaving ? "Guardando..." : "Agregar"}
-            </button>
-          </div>
-        </div>
-      </div>
+  <div>
+    <label className="text-sm font-medium">Nombre de la opción</label>
+    <input
+      className="mt-1 w-full rounded border p-2"
+      value={catalogLabel}
+      onChange={(e) => setCatalogLabel(e.target.value)}
+      placeholder="Ej. Almendra, Frío, Vainilla..."
+      disabled={catalogSaving}
+    />
+  </div>
+
+  <div>
+    <label className="text-sm font-medium">Costo extra</label>
+    <input
+      type="number"
+      min={0}
+      step="0.01"
+      className="mt-1 w-full rounded border p-2"
+      value={catalogExtraPrice}
+      onChange={(e) =>
+        setCatalogExtraPrice(e.target.value === "" ? "" : Number(e.target.value))
+      }
+      placeholder="0"
+      disabled={catalogSaving}
+    />
+  </div>
+
+  <div className="flex items-end">
+    <button
+      type="button"
+      onClick={createCatalogOption}
+      className="w-full rounded-xl bg-black px-4 py-2 text-white disabled:opacity-50"
+      disabled={catalogSaving}
+    >
+      {catalogSaving ? "Guardando..." : "Agregar"}
+    </button>
+  </div>
+</div>
 
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <div>
@@ -1251,7 +1298,12 @@ onChange={() => toggleChoice(setCreateFlavorChoices, o.label)}
                 key={o._id}
                 className="flex items-center justify-between rounded border p-2 text-sm"
               >
-                <span>{o.label}</span>
+                <div>
+  <div>{o.label}</div>
+  <div className="text-xs text-gray-500">
+    Extra: ${Number(o.extraPrice || 0).toFixed(2)}
+  </div>
+</div>
                 <button
                   type="button"
                   onClick={() => disableCatalogOption(o._id)}
@@ -1275,7 +1327,12 @@ onChange={() => toggleChoice(setCreateFlavorChoices, o.label)}
                 key={o._id}
                 className="flex items-center justify-between rounded border p-2 text-sm"
               >
-                <span>{o.label}</span>
+                <div>
+  <div>{o.label}</div>
+  <div className="text-xs text-gray-500">
+    Extra: ${Number(o.extraPrice || 0).toFixed(2)}
+  </div>
+</div>
                 <button
                   type="button"
                   onClick={() => disableCatalogOption(o._id)}
@@ -1299,7 +1356,12 @@ onChange={() => toggleChoice(setCreateFlavorChoices, o.label)}
                 key={o._id}
                 className="flex items-center justify-between rounded border p-2 text-sm"
               >
-                <span>{o.label}</span>
+                <div>
+  <div>{o.label}</div>
+  <div className="text-xs text-gray-500">
+    Extra: ${Number(o.extraPrice || 0).toFixed(2)}
+  </div>
+</div>
                 <button
                   type="button"
                   onClick={() => disableCatalogOption(o._id)}

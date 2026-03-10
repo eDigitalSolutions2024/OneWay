@@ -11,6 +11,7 @@ const AppMenuOptionSchema = new Schema(
     label: { type: String, required: true, trim: true },
     active: { type: Boolean, default: true, index: true },
     sortOrder: { type: Number, default: 0 },
+    extraPrice: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true }
 );
