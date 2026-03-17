@@ -8,10 +8,16 @@ const orderItem = new Schema(
     categorySnapshot: { type: String, default: 'General' },
     qty: { type: Number, default: 1 },
     unitPrice: Number,
+    lineTotal: { type: Number, default: 0 },
+
     modifiersApplied: [{ name: String, priceDelta: Number }],
     notes: String,
-    milkType: { type: String, enum: ['entera', 'deslactosada', 'soya', 'almendra', 'coco'] },
-    temp: { type: String, enum: ['caliente', 'frio'], default: null }
+
+    milkType: { type: String, trim: true, default: null },
+    temp: { type: String, trim: true, default: null },
+    flavors: { type: [String], default: [] },
+
+    selectedOptions: { type: Schema.Types.Mixed, default: {} }
   },
   { _id: false }
 )
@@ -28,7 +34,11 @@ const totals = new Schema(
 
 const payment = new Schema(
   {
-    method: { type: String, enum: ['Efectivo', 'Tarjeta', 'Transferencia'], required: true },
+    method: {
+      type: String,
+      enum: ['Efectivo', 'Tarjeta', 'Transferencia', 'Stripe', 'App'],
+      required: true
+    },
     amount: { type: Number, required: true },
     paidAt: { type: Date },
     cashGiven: Number,
@@ -36,7 +46,8 @@ const payment = new Schema(
     bank: String,
     cardType: { type: String, enum: ['Débito', 'Crédito'] },
     reference: String,
-    payerName: String
+    payerName: String,
+    paymentIntentId: String
   },
   { _id: false }
 )
@@ -44,13 +55,26 @@ const payment = new Schema(
 const orderSchema = new Schema(
   {
     tableId: { type: Schema.Types.ObjectId, ref: 'Table' },
-    status: { type: String, enum: ['open', 'sent_to_kitchen', 'paid'], default: 'open' },
+    source: { type: String, enum: ['pos', 'app'], default: 'pos', index: true },
+channel: { type: String, enum: ['local', 'online'], default: 'local' },
+tableLabel: { type: String, trim: true, default: '' },
 
+paymentStatus: {
+  type: String,
+  enum: ['pending', 'paid', 'failed', 'refunded'],
+  default: 'pending'
+},
+paymentIntentId: { type: String, trim: true, default: '', index: true },
+    status: {
+  type: String,
+  enum: ['open', 'sent_to_kitchen', 'pending', 'preparing', 'ready', 'paid', 'delivered', 'cancelled'],
+  default: 'open'
+},
     items: [orderItem],
     totals,
     payments: [payment],
 
-    serviceType: { type: String, enum: ['dine-in', 'takeaway'] },
+    serviceType: { type: String, enum: ['dine-in', 'takeaway', 'pickup'], default: 'takeaway' },
     customerName: { type: String, trim: true },
     generalNotes: { type: String, trim: true },
 
@@ -105,5 +129,8 @@ orderSchema.index({ status: 1, paidAt: 1 })
 orderSchema.index({ 'payments.method': 1, 'payments.paidAt': 1 })
 orderSchema.index({ inventoryDoneProducts: 1 })
 orderSchema.index({ inventoryDoneSupplies: 1 })
+orderSchema.index({ source: 1, status: 1, createdAt: -1 })
+orderSchema.index({ tableLabel: 1, status: 1, createdAt: -1 })
+orderSchema.index({ paymentIntentId: 1 })
 
 export default model('Order', orderSchema)

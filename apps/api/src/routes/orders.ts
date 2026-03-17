@@ -109,6 +109,45 @@ const farewellMsgs = [
 const r = Router()
 const ADMIN_KEY = 'London1213'
 
+function pickMilkType(selectedOptions: any) {
+  const milk = String(selectedOptions?.milk || '').trim()
+  return milk || undefined
+}
+
+function pickTemp(selectedOptions: any) {
+  const temp = String(selectedOptions?.temp || '').trim()
+  return temp || undefined
+}
+
+function pickFlavors(selectedOptions: any) {
+  return Array.isArray(selectedOptions?.flavors)
+    ? selectedOptions.flavors.map((x: any) => String(x).trim()).filter(Boolean)
+    : []
+}
+
+function buildModifiersFromSelectedOptions(selectedOptions: any) {
+  const mods: Array<{ name: string; priceDelta: number }> = []
+
+  const milk = String(selectedOptions?.milk || '').trim()
+  if (milk) {
+    mods.push({ name: `Leche: ${milk}`, priceDelta: 0 })
+  }
+
+  const temp = String(selectedOptions?.temp || '').trim()
+  if (temp) {
+    mods.push({ name: `Temp: ${temp}`, priceDelta: 0 })
+  }
+
+  if (Array.isArray(selectedOptions?.flavors)) {
+    for (const fl of selectedOptions.flavors) {
+      const label = String(fl || '').trim()
+      if (!label) continue
+      mods.push({ name: `Sabor: ${label}`, priceDelta: 0 })
+    }
+  }
+
+  return mods
+}
 if (typeof (OrderModel as any)?.findOne !== 'function') {
   console.error('[BOOT] OrderModel.findOne no existe. Revisa el import de ../models/Order.js')
 }
@@ -720,8 +759,11 @@ r.get('/', async (req, res) => {
     const filter: any = {}
     if (tableId) filter.tableId = tableId
     if (status) {
-      filter.status = status === 'open' ? { $in: ['open', 'sent_to_kitchen'] } : status
-    }
+  filter.status =
+    status === 'open'
+      ? { $in: ['open', 'sent_to_kitchen', 'pending', 'preparing', 'ready'] }
+      : status
+}
 
     const orders = await OrderModel.find(filter).sort({ createdAt: -1 }).lean()
     const ids = [...new Set(orders.map(o => String(o.tableId)))]
@@ -970,6 +1012,123 @@ if (!anyExtra) {
   return out;
 }
 
+
+
+// POST /orders/online
+r.post('/online', async (req, res) => {
+  try {
+    const {
+      source,
+      paymentIntentId,
+      paymentStatus,
+      total,
+      currency,
+      items,
+      customerName,
+      generalNotes,
+    } = req.body || {}
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'ITEMS_REQUIRED' })
+    }
+
+    // Buscar mesa virtual "En línea"
+    const onlineTable = await TableModel.findOne({ name: 'En línea', type: 'virtual' }).lean()
+    if (!onlineTable?._id) {
+      return res.status(400).json({ error: 'ONLINE_TABLE_NOT_FOUND' })
+    }
+
+    const snap = items.map((it: any) => {
+      const qty = Math.max(1, Number(it?.qty || 1))
+      const unitPrice = Number(it?.unitPrice || 0)
+      const lineTotal = Number(it?.lineTotal || unitPrice * qty)
+      const selectedOptions = it?.selectedOptions || {}
+
+      const milk = pickMilkType(selectedOptions)
+      const temp = pickTemp(selectedOptions)
+      const flavors = pickFlavors(selectedOptions)
+
+      const modifiersApplied = buildModifiersFromSelectedOptions(selectedOptions)
+
+      return {
+        productId: mongoose.isValidObjectId(it?.productId) ? it.productId : undefined,
+        nameSnapshot: String(it?.title || 'Producto').trim(),
+        categorySnapshot: String(it?.categorySnapshot || 'General').trim(),
+        qty,
+        unitPrice,
+        lineTotal,
+        modifiersApplied,
+        notes: String(it?.notes || '').trim(),
+        milkType: milk,
+        temp,
+        flavors,
+        selectedOptions,
+      }
+    })
+
+    const subtotal = snap.reduce((acc: number, it: any) => acc + Number(it.lineTotal || 0), 0)
+    const grandTotal = Number(total || subtotal)
+
+    const order = await OrderModel.create({
+      tableId: onlineTable._id,
+      source: source || 'app',
+      channel: 'online',
+      tableLabel: 'En línea',
+
+      status: 'pending',
+      paymentStatus: paymentStatus || 'paid',
+      paymentIntentId: String(paymentIntentId || '').trim(),
+
+      serviceType: 'pickup',
+      customerName: (customerName || '').trim() || undefined,
+      generalNotes: (generalNotes || '').trim() || undefined,
+
+      items: snap,
+
+      totals: {
+        subtotal,
+        tax: 0,
+        tip: 0,
+        grandTotal,
+      },
+
+      payments: [
+        {
+          method: 'Stripe',
+          amount: grandTotal,
+          paidAt: new Date(),
+          paymentIntentId: String(paymentIntentId || '').trim(),
+        },
+      ],
+
+      paidAt: new Date(),
+
+      history: [
+        {
+          at: new Date(),
+          action: 'created_from_app',
+          by: 'app',
+        },
+      ],
+    } as any)
+
+    // La mesa virtual solo se marca abierta visualmente
+    await TableModel.findByIdAndUpdate(onlineTable._id, {
+      status: 'open',
+    })
+
+    return res.status(201).json({
+      ok: true,
+      order,
+    })
+  } catch (err) {
+    console.error('POST /orders/online error:', err)
+    return res.status(500).json({
+      error: 'ONLINE_ORDER_CREATE_FAILED',
+      details: (err as any)?.message,
+    })
+  }
+})
 
 /* ===================  enviar a cocina  =================== */
 r.post('/:id/send', async (req, res) => {

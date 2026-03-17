@@ -78,7 +78,7 @@ if (APP_MODE === "bridge") {
 
   initAtlas(MONGO_URI_ATLAS);
 }
-
+const api = express.Router();
 
 // ✅ Healthcheck
 app.get('/health', (_req, res) => res.json({ ok: true }));
@@ -86,7 +86,7 @@ if (APP_MODE !== "bridge") {
   app.use('/auth', authRoutes);
   app.use('/menu', menuRoutes);
   app.use('/tables', tableRoutes);
-  app.use('/orders', orderRoutes);
+  //app.use('/orders', orderRoutes);
   app.use('/inventory', inventoryRoutes);
   app.use('/customers', customerRoutes);
   app.use("/products", productsRouter);
@@ -96,11 +96,11 @@ if (APP_MODE !== "bridge") {
   app.use('/cleanup', cleanupRoutes);
   app.use("/external-expenses", externalExpenses);
 
-  const api = express.Router();
+  
   api.use('/auth', authRoutes);
   api.use('/menu', menuRoutes);
   api.use('/tables', tableRoutes);
-  api.use('/orders', orderRoutes);
+  //api.use('/orders', orderRoutes);
   api.use('/inventory', inventoryRoutes);
   api.use('/customers', customerRoutes);
   api.use('/cash-sessions', cashSessionsRouter);
@@ -113,6 +113,11 @@ if (APP_MODE !== "bridge") {
   app.use("/api/app-menu-options", appMenuOptionsRouter);
 }
 
+// ✅ montadas siempre, también en bridge
+app.use('/orders', orderRoutes);
+api.use('/orders', orderRoutes);
+
+app.use('/api', api);
 app.use('/api/promos', promosRoutes);
 app.use("/api/app-menu", appMenu);
 
