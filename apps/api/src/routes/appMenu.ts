@@ -3,7 +3,7 @@ import { AppMenuItemModel } from "../models/AppMenuItem.js";
 
 const r = Router();
 
-function uniqNonEmptyStrings(arr: any): string[] {
+/*function uniqNonEmptyStrings(arr: any): string[] {
   if (!Array.isArray(arr)) return [];
   const clean = arr
     .map((x) => String(x ?? "").trim())
@@ -12,6 +12,51 @@ function uniqNonEmptyStrings(arr: any): string[] {
   // quitar duplicados conservando orden
   return Array.from(new Set(clean));
 }
+*/
+
+function normalizeExtraPrice(x: any): number {
+  const n = Number(x ?? 0);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function normalizeChoice(x: any) {
+  if (typeof x === "string") {
+    const label = x.trim();
+    if (!label) return null;
+    return { label, extraPrice: 0 };
+  }
+
+  const label = String(x?.label ?? x?.name ?? "").trim();
+  if (!label) return null;
+
+  return {
+    label,
+    extraPrice: normalizeExtraPrice(
+      x?.extraPrice ?? x?.price ?? x?.extra ?? x?.delta ?? 0
+    ),
+  };
+}
+
+function uniqNormalizedChoices(arr: any) {
+  if (!Array.isArray(arr)) return [];
+
+  const seen = new Set<string>();
+  const out: Array<{ label: string; extraPrice: number }> = [];
+
+  for (const raw of arr) {
+    const choice = normalizeChoice(raw);
+    if (!choice) continue;
+
+    const key = choice.label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    out.push(choice);
+  }
+
+  return out;
+}
+
 
 function normalizeOptions(input: any, category: string) {
   const cat = String(category || "");
@@ -20,8 +65,8 @@ function normalizeOptions(input: any, category: string) {
   const flavorsEnabled = !!input?.flavors?.enabled;
   const flavorsMultiple = !!input?.flavors?.multiple;
   const flavorsChoices = flavorsEnabled
-    ? uniqNonEmptyStrings(input?.flavors?.choices)
-    : [];
+  ? uniqNormalizedChoices(input?.flavors?.choices)
+  : [];
 
   // ---- Bebidas: Leche/Temp ----
   const isBebidas = cat === "Bebidas";
@@ -29,8 +74,8 @@ function normalizeOptions(input: any, category: string) {
   const milkEnabled = isBebidas && !!input?.milk?.enabled;
   const tempEnabled = isBebidas && !!input?.temp?.enabled;
 
-  const milkChoices = milkEnabled ? uniqNonEmptyStrings(input?.milk?.choices) : [];
-  const tempChoices = tempEnabled ? uniqNonEmptyStrings(input?.temp?.choices) : [];
+  const milkChoices = milkEnabled ? uniqNormalizedChoices(input?.milk?.choices) : [];
+const tempChoices = tempEnabled ? uniqNormalizedChoices(input?.temp?.choices) : [];
 
   const out: any = {
     flavors: { enabled: flavorsEnabled, choices: flavorsChoices, multiple: flavorsMultiple },
@@ -49,6 +94,48 @@ function normalizeOptions(input: any, category: string) {
 
   return hasAny ? out : undefined;
 }
+
+
+function normalizeOptionsForResponse(options: any, category: string) {
+  if (!options) return undefined;
+
+  const isBebidas = String(category || "") === "Bebidas";
+
+  const out: any = {
+    flavors: options?.flavors
+      ? {
+          enabled: !!options.flavors.enabled,
+          choices: uniqNormalizedChoices(options.flavors.choices),
+          multiple: !!options.flavors.multiple,
+        }
+      : undefined,
+  };
+
+  if (isBebidas) {
+    out.milk = options?.milk
+      ? {
+          enabled: !!options.milk.enabled,
+          choices: uniqNormalizedChoices(options.milk.choices),
+        }
+      : undefined;
+
+    out.temp = options?.temp
+      ? {
+          enabled: !!options.temp.enabled,
+          choices: uniqNormalizedChoices(options.temp.choices),
+        }
+      : undefined;
+  }
+
+  const hasAny =
+    (out.milk?.enabled || false) ||
+    (out.temp?.enabled || false) ||
+    (out.flavors?.enabled || false);
+
+  return hasAny ? out : undefined;
+}
+
+
 
 r.get("/", async (req, res) => {
   const AppMenuItem = AppMenuItemModel();
@@ -69,13 +156,20 @@ r.get("/", async (req, res) => {
     ];
   }
 
-  const items = await AppMenuItem.find(filter).sort({
-    category: 1,
-    sortOrder: 1,
-    title: 1,
-  });
+  const items = await AppMenuItem.find(filter)
+    .sort({
+      category: 1,
+      sortOrder: 1,
+      title: 1,
+    })
+    .lean();
 
-  res.json(items);
+  const normalizedItems = items.map((item: any) => ({
+    ...item,
+    options: normalizeOptionsForResponse(item.options, item.category),
+  }));
+
+  res.json(normalizedItems);
 });
 
 r.post("/", async (req, res) => {

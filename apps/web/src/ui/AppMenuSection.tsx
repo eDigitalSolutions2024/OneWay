@@ -10,11 +10,15 @@ type AppMenuOptionDoc = {
 };
 
 
+type AppMenuChoice = {
+  label: string;
+  extraPrice: number;
+};
+
 type AppMenuOptions = {
-  milk?: { enabled: boolean; choices: string[] };
-  temp?: { enabled: boolean; choices: string[] };
-  // ✅ NUEVO
-  flavors?: { enabled: boolean; choices: string[]; multiple?: boolean };
+  milk?: { enabled: boolean; choices: AppMenuChoice[] };
+  temp?: { enabled: boolean; choices: AppMenuChoice[] };
+  flavors?: { enabled: boolean; choices: AppMenuChoice[]; multiple?: boolean };
 };
 
 type AppMenuItem = {
@@ -92,6 +96,29 @@ function setLocalPreviewFromFile(file: File, setPreview: (s: string) => void) {
 const APP_CATEGORIES = ["Bebidas", "Desayunos", "Comidas", "Postres", "General"] as const;
 type AppCategory = (typeof APP_CATEGORIES)[number];
 
+function mapLabelsToChoices(
+  labels: string[],
+  catalog: AppMenuOptionDoc[]
+): AppMenuChoice[] {
+  const seen = new Set<string>();
+
+  return labels
+    .map((label) => String(label || "").trim())
+    .filter(Boolean)
+    .filter((label) => {
+      const key = label.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map((label) => {
+      const found = catalog.find((o) => o.label === label);
+      return {
+        label,
+        extraPrice: Number(found?.extraPrice ?? 0),
+      };
+    });
+}
 function toggleChoice(
   setter: React.Dispatch<React.SetStateAction<string[]>>,
   value: string
@@ -143,10 +170,10 @@ const [editUploadedUrl, setEditUploadedUrl] = useState("");
 const [editCurrentUrl, setEditCurrentUrl] = useState("");
 
 const [createMilkEnabled, setCreateMilkEnabled] = useState(false);
-const [createMilkChoices, setCreateMilkChoices] = useState<string[]>([""]);
+const [createMilkChoices, setCreateMilkChoices] = useState<string[]>([]);
 
 const [createTempEnabled, setCreateTempEnabled] = useState(false);
-const [createTempChoices, setCreateTempChoices] = useState<string[]>([""]);
+const [createTempChoices, setCreateTempChoices] = useState<string[]>([]);
 
 const [editMilkEnabled, setEditMilkEnabled] = useState(false);
 const [editMilkChoices, setEditMilkChoices] = useState<string[]>([]);
@@ -353,18 +380,21 @@ if (category === "Bebidas") {
 }
 
 const options: AppMenuOptions = {
-  // leche/temp solo para Bebidas
   ...(category === "Bebidas"
     ? {
-        milk: { enabled: createMilkEnabled, choices: createMilkChoices },
-        temp: { enabled: createTempEnabled, choices: createTempChoices },
+        milk: {
+          enabled: createMilkEnabled,
+          choices: mapLabelsToChoices(createMilkChoices, milkCatalog),
+        },
+        temp: {
+          enabled: createTempEnabled,
+          choices: mapLabelsToChoices(createTempChoices, tempCatalog),
+        },
       }
     : {}),
-
-  // ✅ sabores para cualquiera
   flavors: {
     enabled: createFlavorsEnabled,
-    choices: createFlavorChoices,
+    choices: mapLabelsToChoices(createFlavorChoices, flavorCatalog),
     multiple: createFlavorsMultiple,
   },
 };
@@ -443,25 +473,36 @@ function openEdit(p: AppMenuItem) {
   const opt = p.options || {};
 
   // ✅ Sabores (aplica para cualquier categoría)
+ 
   setEditFlavorsEnabled(!!opt.flavors?.enabled);
-  setEditFlavorChoices(
-    Array.isArray(opt.flavors?.choices) ? opt.flavors!.choices : []
-  );
-  setEditFlavorsMultiple(!!opt.flavors?.multiple);
+setEditFlavorChoices(
+  Array.isArray(opt.flavors?.choices)
+    ? opt.flavors!.choices.map((c: any) =>
+        typeof c === "string" ? c : c.label
+      )
+    : []
+);
+setEditFlavorsMultiple(!!opt.flavors?.multiple);
 
   // ✅ Opciones de bebida
   if (cat === "Bebidas") {
     setEditMilkEnabled(!!opt.milk?.enabled);
-    setEditMilkChoices(
-      Array.isArray(opt.milk?.choices) ? opt.milk!.choices : []
-    );
+setEditMilkChoices(
+  Array.isArray(opt.milk?.choices)
+    ? opt.milk!.choices.map((c: any) =>
+        typeof c === "string" ? c : c.label
+      )
+    : []
+);
 
-    setEditTempEnabled(!!opt.temp?.enabled);
-    setEditTempChoices(
-      Array.isArray(opt.temp?.choices)
-        ? opt.temp!.choices
-        : ["Caliente", "Frío"]
-    );
+setEditTempEnabled(!!opt.temp?.enabled);
+setEditTempChoices(
+  Array.isArray(opt.temp?.choices)
+    ? opt.temp!.choices.map((c: any) =>
+        typeof c === "string" ? c : c.label
+      )
+    : ["Caliente", "Frío"]
+);
   } else {
     setEditMilkEnabled(false);
     setEditMilkChoices([]);
@@ -524,16 +565,32 @@ setEditTempChoices([]);
 if (editFlavorsEnabled && editFlavorChoices.length === 0)
   return alert("Selecciona al menos un sabor.");
 
+
+if (editCategory === "Bebidas") {
+  if (editMilkEnabled && editMilkChoices.length === 0)
+    return alert("Selecciona al menos un tipo de leche.");
+
+  if (editTempEnabled && editTempChoices.length === 0)
+    return alert("Selecciona al menos una opción de temperatura.");
+}
+
+
 patch.options = {
   ...(editCategory === "Bebidas"
     ? {
-        milk: { enabled: editMilkEnabled, choices: editMilkChoices },
-        temp: { enabled: editTempEnabled, choices: editTempChoices },
+        milk: {
+          enabled: editMilkEnabled,
+          choices: mapLabelsToChoices(editMilkChoices, milkCatalog),
+        },
+        temp: {
+          enabled: editTempEnabled,
+          choices: mapLabelsToChoices(editTempChoices, tempCatalog),
+        },
       }
     : {}),
   flavors: {
     enabled: editFlavorsEnabled,
-    choices: editFlavorChoices,
+    choices: mapLabelsToChoices(editFlavorChoices, flavorCatalog),
     multiple: editFlavorsMultiple,
   },
 };
