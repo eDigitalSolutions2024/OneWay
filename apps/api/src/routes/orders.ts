@@ -9,8 +9,8 @@ import { execFile } from 'child_process'
 import { consumeInventoryForOrder } from '../utils/inventory.js'
 import { consumeSuppliesForOrder } from '../utils/supplies.js'
 
-import OrderModel from '../models/Order.js'
-import TableModel from '../models/Table.js'
+import {OrderModel} from '../models/Order.js'
+import {TableModel} from '../models/Table.js'
 import ProductModel from '../models/Product.js'
 import { calcTotals } from '../utils/tax.js'
 import { UserAtlas } from '../models/UserAtlas.js'
@@ -108,6 +108,9 @@ const farewellMsgs = [
 
 const r = Router()
 const ADMIN_KEY = 'London1213'
+
+const Order = OrderModel()
+const Table = TableModel()
 
 function pickMilkType(selectedOptions: any) {
   const milk = String(selectedOptions?.milk || '').trim()
@@ -350,7 +353,7 @@ r.post('/:id/void-item', async (req, res) => {
     if (password !== ADMIN_KEY) return res.status(401).json({ error: 'Clave inválida' })
     if (typeof index !== 'number') return res.status(400).json({ error: 'index requerido' })
 
-    const order = await OrderModel.findById(req.params.id)
+    const order = await Order.findById(req.params.id)
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' })
     if (!order.items?.[index]) return res.status(404).json({ error: 'Ítem no encontrado' })
 
@@ -1033,7 +1036,7 @@ r.post('/online', async (req, res) => {
     }
 
     // Buscar mesa virtual "En línea"
-    const onlineTable = await TableModel.findOne({ name: 'En línea', type: 'virtual' }).lean()
+    const onlineTable = await Table.findOne({ name: 'En línea', type: 'virtual' }).lean()
     if (!onlineTable?._id) {
       return res.status(400).json({ error: 'ONLINE_TABLE_NOT_FOUND' })
     }
@@ -1069,7 +1072,7 @@ r.post('/online', async (req, res) => {
     const subtotal = snap.reduce((acc: number, it: any) => acc + Number(it.lineTotal || 0), 0)
     const grandTotal = Number(total || subtotal)
 
-    const order = await OrderModel.create({
+    const order = await Order.create({
       tableId: onlineTable._id,
       source: source || 'app',
       channel: 'online',
@@ -1113,7 +1116,7 @@ r.post('/online', async (req, res) => {
     } as any)
 
     // La mesa virtual solo se marca abierta visualmente
-    await TableModel.findByIdAndUpdate(onlineTable._id, {
+    await Table.findByIdAndUpdate(onlineTable._id, {
       status: 'open',
     })
 
