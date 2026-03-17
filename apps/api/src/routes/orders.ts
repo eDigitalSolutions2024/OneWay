@@ -109,8 +109,8 @@ const farewellMsgs = [
 const r = Router()
 const ADMIN_KEY = 'London1213'
 
-const Order = OrderModel()
-const Table = TableModel()
+const getOrder = () => OrderModel()
+const getTable = () => TableModel()
 
 function pickMilkType(selectedOptions: any) {
   const milk = String(selectedOptions?.milk || '').trim()
@@ -348,6 +348,8 @@ function measureCustomerTicketHeight(
 
 /* ===================  routes: admin void item =================== */
 r.post('/:id/void-item', async (req, res) => {
+  const Order = getOrder()
+const Table = getTable()
   try {
     const { index, password } = req.body || {}
     if (password !== ADMIN_KEY) return res.status(401).json({ error: 'Clave inválida' })
@@ -757,6 +759,8 @@ async function buildKitchenTicket80mm(
 
 // GET /orders
 r.get('/', async (req, res) => {
+  const Order = getOrder()
+const Table = getTable()
   try {
     const { status, tableId } = req.query as { status?: string; tableId?: string }
     const filter: any = {}
@@ -788,6 +792,8 @@ r.get('/', async (req, res) => {
 
 // GET /orders/:id
 r.get('/:id', async (req, res) => {
+  const Order = getOrder()
+const Table = getTable()
   try {
     const o = await OrderModel.findById(req.params.id)
     if (!o) return res.status(404).json({ error: 'Orden no encontrada' })
@@ -800,6 +806,8 @@ r.get('/:id', async (req, res) => {
 
 // POST /orders (create / add items)
 r.post('/', async (req, res) => {
+  const Order = getOrder()
+const Table = getTable()
   try {
     const { tableId, items, tipRate = 0, customerName, serviceType, generalNotes } = req.body || {}
     if (!tableId || !Array.isArray(items) || items.length === 0) {
@@ -1019,6 +1027,8 @@ if (!anyExtra) {
 
 // POST /orders/online
 r.post('/online', async (req, res) => {
+  const Order = getOrder()
+const Table = getTable()
   try {
     const {
       source,
@@ -1135,6 +1145,8 @@ r.post('/online', async (req, res) => {
 
 /* ===================  enviar a cocina  =================== */
 r.post('/:id/send', async (req, res) => {
+  const Order = getOrder()
+const Table = getTable()
   try {
     let order = await OrderModel.findById(req.params.id);
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' });
@@ -1236,6 +1248,8 @@ r.post('/:id/send', async (req, res) => {
 
 /* ===================  imprimir cuenta sin cerrar  =================== */
 r.post('/:id/print', async (req, res) => {
+  const Order = getOrder()
+const Table = getTable()
   try {
     const order = await OrderModel.findById(req.params.id)
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' })
@@ -1271,6 +1285,8 @@ r.post('/:id/print', async (req, res) => {
 
 /* ===================  pagar  =================== */
 r.post('/:id/pay', async (req, res) => {
+  const Order = getOrder()
+const Table = getTable()
   try {
     const { payments = [], discount, loyaltyUserId } = req.body || {}
 

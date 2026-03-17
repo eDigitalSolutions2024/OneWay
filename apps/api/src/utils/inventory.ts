@@ -1,6 +1,8 @@
 // apps/api/src/utils/inventory.ts
-import Order from "../models/Order.js";
+import { OrderModel } from "../models/Order.js";
 import Product from "../models/Product.js";
+
+
 
 /**
  * Descuenta inventario por una orden pagada.
@@ -11,6 +13,7 @@ import Product from "../models/Product.js";
  * - Guarda movimientos en order.inventoryMovements[] para auditoría.
  */
 export async function consumeInventoryForOrder(orderId: string) {
+  const Order = OrderModel();
   const order = await Order.findById(orderId).lean();
   if (!order) return { ok: false, reason: "order-not-found" };
   if ((order as any).inventoryDoneProducts) return { ok: true, skipped: true };

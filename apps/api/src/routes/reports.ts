@@ -1,15 +1,17 @@
 // src/routes/reports.ts
 import { Router } from "express";
-import Order from "../models/Order.js";
+import {OrderModel} from "../models/Order.js";
 import Product from "../models/Product.js";
 
 const r = Router();
+
 
 /**
  * GET /reports/daily?start=YYYY-MM-DD&end=YYYY-MM-DD[&tz=America/Mexico_City]
  * Totales por día (local) y por método de pago.
  */
 r.get("/daily", async (req, res) => {
+  const Order = OrderModel();
   try {
     const { start, end, tz } = req.query as {
       start?: string; end?: string; tz?: string;
@@ -106,6 +108,7 @@ r.get("/daily", async (req, res) => {
 
 // GET /reports/products?from=YYYY-MM-DD&to=YYYY-MM-DD[&tz=America/Mexico_City]
 r.get("/products", async (req, res) => {
+  const Order = OrderModel();
   try {
     const { from: fromStr, to: toStr, tz } = req.query as any;
     if (!fromStr || !toStr) {

@@ -1,8 +1,8 @@
 // apps/api/src/routes/cashsessions.ts
 import { Router } from 'express'
 import CashSession from '../models/CashSession.js'
-import Order from '../models/Order.js'
-import Table from '../models/Table.js'
+import { OrderModel } from "../models/Order.js";
+import {TableModel} from '../models/Table.js'
 
 const router = Router()
 
@@ -58,6 +58,8 @@ function methodBucket(method: any) {
 // Iniciar turno
 // ---------------------------------------------------------------------------
 router.post('/start', async (req, res) => {
+  const Order = OrderModel();
+const Table = TableModel();
   const { openingBreakdown = [], openingFloat = 0 } = req.body || {}
 
   // Opcional: cierra sesiones abiertas
@@ -77,6 +79,8 @@ router.post('/start', async (req, res) => {
 // Sesión abierta (o null)
 // ---------------------------------------------------------------------------
 router.get('/current', async (_req, res) => {
+  const Order = OrderModel();
+const Table = TableModel();
   const s = await CashSession.findOne({ status: 'open' }).sort({ openedAt: -1 }).lean()
   res.json(s || null)
 })
@@ -87,6 +91,8 @@ router.get('/current', async (_req, res) => {
 // - Si no hay payments registrados, crea uno sintético por (grandTotal) o (subtotal + tax + tip)
 // ---------------------------------------------------------------------------
 router.get('/current/summary', async (_req, res) => {
+  const Order = OrderModel();
+const Table = TableModel();
   try {
     const open = await CashSession.findOne({ status: 'open' }).sort({ openedAt: -1 }).lean()
     if (!open) return res.json(null)
@@ -168,6 +174,8 @@ router.get('/current/summary', async (_req, res) => {
 // - Misma lógica que el resumen, y guarda totales + gastos de caja
 // ---------------------------------------------------------------------------
 router.post('/:id/close', async (req, res) => {
+  const Order = OrderModel();
+const Table = TableModel();
   try {
     const { id } = req.params
     const {
@@ -277,6 +285,8 @@ router.post('/:id/close', async (req, res) => {
 // ADMIN: Purgar "mesas fantasma"
 // ---------------------------------------------------------------------------
 router.post('/cash-sessions/purge-ghost', async (req, res) => {
+  const Order = OrderModel();
+const Table = TableModel();
   try {
     const {
       password,

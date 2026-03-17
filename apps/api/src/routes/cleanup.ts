@@ -1,7 +1,7 @@
 // apps/api/src/routes/cleanup.ts
 import { Router } from 'express'
-import Order from '../models/Order.js'
-import Table from '../models/Table.js'
+import { OrderModel } from "../models/Order.js";
+import {TableModel} from '../models/Table.js'
 
 const r = Router()
 
@@ -9,6 +9,8 @@ const r = Router()
 
 // 🔎 Lista órdenes abiertas (para revisar antes de anular)
 r.get('/open-orders', async (_req, res) => {
+  const Order = OrderModel();
+const Table = TableModel();
   const orders = await Order.aggregate([
     { $match: { status: { $in: ['open','sent_to_kitchen'] } } },
     {
@@ -38,6 +40,8 @@ r.get('/open-orders', async (_req, res) => {
 
 // ⚠️ Forzar anulación de órdenes abiertas (con o sin total) y liberar mesas
 r.post('/void-open', async (req, res) => {
+  const Order = OrderModel();
+const Table = TableModel();
   try {
     const { password, tableIds = [], orderIds = [] } = req.body || {}
     if (password !== 'Nahomiliam2013') {

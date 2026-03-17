@@ -1,5 +1,6 @@
 // apps/api/src/models/Order.ts
-import { Schema, model } from 'mongoose'
+import { Schema } from 'mongoose'
+import { getAtlasConn } from '../db/connections.js'
 
 const orderItem = new Schema(
   {
@@ -133,4 +134,7 @@ orderSchema.index({ source: 1, status: 1, createdAt: -1 })
 orderSchema.index({ tableLabel: 1, status: 1, createdAt: -1 })
 orderSchema.index({ paymentIntentId: 1 })
 
-export default model('Order', orderSchema)
+export function OrderModel() {
+  const conn = getAtlasConn()
+  return conn.models.Order ?? conn.model('Order', orderSchema)
+}
