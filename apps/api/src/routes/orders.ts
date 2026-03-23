@@ -10,7 +10,7 @@ import { consumeInventoryForOrder } from '../utils/inventory.js'
 import { consumeSuppliesForOrder } from '../utils/supplies.js'
 
 import {OrderModel} from '../models/Order.js'
-import {TableModel} from '../models/Table.js'
+import { LocalTableModel, AtlasTableModel } from '../models/Table.js'
 import ProductModel from '../models/Product.js'
 import { calcTotals } from '../utils/tax.js'
 import { UserAtlas } from '../models/UserAtlas.js'
@@ -110,7 +110,8 @@ const r = Router()
 const ADMIN_KEY = 'London1213'
 
 const getOrder = () => OrderModel()
-const getTable = () => TableModel()
+const getLocalTable = () => LocalTableModel()
+const getAtlasTable = () => AtlasTableModel()
 
 function pickMilkType(selectedOptions: any) {
   const milk = String(selectedOptions?.milk || '').trim()
@@ -151,12 +152,11 @@ function buildModifiersFromSelectedOptions(selectedOptions: any) {
 
   return mods
 }
-if (typeof (OrderModel as any)?.findOne !== 'function') {
-  console.error('[BOOT] OrderModel.findOne no existe. Revisa el import de ../models/Order.js')
+/*if (typeof (getOrder() as any)?.findOne !== 'function') {
+  console.error('[BOOT] Order.findOne no existe. Revisa el modelo de ../models/Order.js')
 }
 
 /* =================== helpers =================== */
-
 
 const mm = (n: number) => n * 2.83465 // mm -> pt
 
@@ -349,7 +349,7 @@ function measureCustomerTicketHeight(
 /* ===================  routes: admin void item =================== */
 r.post('/:id/void-item', async (req, res) => {
   const Order = getOrder()
-const Table = getTable()
+const Table = getLocalTable()
   try {
     const { index, password } = req.body || {}
     if (password !== ADMIN_KEY) return res.status(401).json({ error: 'Clave inválida' })
@@ -760,7 +760,7 @@ async function buildKitchenTicket80mm(
 // GET /orders
 r.get('/', async (req, res) => {
   const Order = getOrder()
-const Table = getTable()
+const Table = getLocalTable()
   try {
     const { status, tableId } = req.query as { status?: string; tableId?: string }
     const filter: any = {}
@@ -772,10 +772,10 @@ const Table = getTable()
       : status
 }
 
-    const orders = await OrderModel.find(filter).sort({ createdAt: -1 }).lean()
+    const orders = await Order.find(filter).sort({ createdAt: -1 }).lean()
     const ids = [...new Set(orders.map(o => String(o.tableId)))]
 
-    const tables = await TableModel.find({ _id: { $in: ids } }, { name: 1 }).lean()
+    const tables = await Table.find({ _id: { $in: ids } }, { name: 1 }).lean()
     const tmap = new Map(tables.map(t => [String(t._id), t.name]))
 
     const withTableName = orders.map(o => ({
@@ -793,9 +793,9 @@ const Table = getTable()
 // GET /orders/:id
 r.get('/:id', async (req, res) => {
   const Order = getOrder()
-const Table = getTable()
+const Table = getLocalTable()
   try {
-    const o = await OrderModel.findById(req.params.id)
+    const o = await Order.findById(req.params.id)
     if (!o) return res.status(404).json({ error: 'Orden no encontrada' })
     res.json(o)
   } catch (err) {
@@ -807,7 +807,7 @@ const Table = getTable()
 // POST /orders (create / add items)
 r.post('/', async (req, res) => {
   const Order = getOrder()
-const Table = getTable()
+const Table = getLocalTable()
   try {
     const { tableId, items, tipRate = 0, customerName, serviceType, generalNotes } = req.body || {}
     if (!tableId || !Array.isArray(items) || items.length === 0) {
@@ -844,7 +844,7 @@ const Table = getTable()
     // 2) inferir tipo por nombre mesa
     let inferredType: 'dine-in' | 'takeaway' = 'dine-in'
     try {
-      const t = await TableModel.findById(tableId, { name: 1 }).lean()
+      const t = await Table.findById(tableId, { name: 1 }).lean()
       if (t?.name && /llevar/i.test(t.name)) inferredType = 'takeaway'
     } catch {}
 
@@ -854,7 +854,7 @@ const Table = getTable()
     }
 
     // 3) actualizar o crear
-    let order = await OrderModel.findOne({ tableId, status: { $in: ['open', 'sent_to_kitchen'] } })
+    let order = await Order.findOne({ tableId, status: { $in: ['open', 'sent_to_kitchen'] } })
 
     if (order) {
       order.items.push(...snap)
@@ -869,7 +869,7 @@ const Table = getTable()
       await order.save()
     } else {
       const totals = calcTotals(snap as any, tipRate)
-      order = await OrderModel.create({
+      order = await Order.create({
         tableId,
         items: snap,
         totals,
@@ -882,7 +882,7 @@ const Table = getTable()
     }
 
     if (mongoose.isValidObjectId(tableId)) {
-      await TableModel.findByIdAndUpdate(tableId, { status: 'open', currentOrderId: order._id })
+      await Table.findByIdAndUpdate(tableId, { status: 'open', currentOrderId: order._id })
     }
 
     res.status(201).json(order)
@@ -1028,7 +1028,7 @@ if (!anyExtra) {
 // POST /orders/online
 r.post('/online', async (req, res) => {
   const Order = getOrder()
-const Table = getTable()
+const Table = getAtlasTable()
   try {
     const {
       source,
@@ -1146,9 +1146,9 @@ const Table = getTable()
 /* ===================  enviar a cocina  =================== */
 r.post('/:id/send', async (req, res) => {
   const Order = getOrder()
-const Table = getTable()
+const Table = getLocalTable()
   try {
-    let order = await OrderModel.findById(req.params.id);
+    let order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' });
 
     const drinks = (order.items || []).filter(isDrinkItem);
@@ -1186,7 +1186,7 @@ const Table = getTable()
     let tableLabel = String(order.tableId);
     try {
       if (order.tableId && mongoose.isValidObjectId(order.tableId)) {
-        const tbl = await TableModel.findById(order.tableId).lean();
+        const tbl = await Table.findById(order.tableId).lean();
         if (tbl?.name) tableLabel = tbl.name;
       }
     } catch (e) {
@@ -1202,7 +1202,7 @@ const Table = getTable()
           generalNotes: (order as any)?.generalNotes,
         });
         await printPDFDefault(pdfBar);
-        await OrderModel.findByIdAndUpdate(order._id, {
+        await Order.findByIdAndUpdate(order._id, {
           $set: {
             _barTotalsMap: Object.fromEntries(barNowMap.entries()),
             barPrintedAt: new Date(),
@@ -1223,7 +1223,7 @@ const Table = getTable()
           generalNotes: (order as any)?.generalNotes,
         });
         await printPDFDefault(pdfK);
-        await OrderModel.findByIdAndUpdate(order._id, {
+        await Order.findByIdAndUpdate(order._id, {
           $set: {
             _kitchenTotalsMap: Object.fromEntries(kitchenNowMap.entries()),
             kitchenPrintedAt: new Date(),
@@ -1249,14 +1249,14 @@ const Table = getTable()
 /* ===================  imprimir cuenta sin cerrar  =================== */
 r.post('/:id/print', async (req, res) => {
   const Order = getOrder()
-const Table = getTable()
+const Table = getLocalTable()
   try {
-    const order = await OrderModel.findById(req.params.id)
+    const order = await Order.findById(req.params.id)
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' })
 
     let table: any = null
     if (order.tableId && mongoose.isValidObjectId(order.tableId)) {
-      table = await TableModel.findById(order.tableId)
+      table = await Table.findById(order.tableId)
     }
 
     // 👇 descuento "preview" que envía el POS al imprimir la cuenta
@@ -1286,12 +1286,12 @@ const Table = getTable()
 /* ===================  pagar  =================== */
 r.post('/:id/pay', async (req, res) => {
   const Order = getOrder()
-const Table = getTable()
+const Table = getLocalTable()
   try {
     const { payments = [], discount, loyaltyUserId } = req.body || {}
 
 
-    const order = await OrderModel.findById(req.params.id)
+    const order = await Order.findById(req.params.id)
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' })
 
     // Base: SUBTOTAL (sin propina)
@@ -1393,7 +1393,7 @@ try {
 
     // Libera mesa
     if (order.tableId && mongoose.isValidObjectId(order.tableId)) {
-      await TableModel.findByIdAndUpdate(order.tableId, { status: 'free', currentOrderId: null })
+      await Table.findByIdAndUpdate(order.tableId, { status: 'free', currentOrderId: null })
     }
 
     // 🔻 DESCONTAR INVENTARIO (idempotente)

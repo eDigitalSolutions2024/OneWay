@@ -2,9 +2,12 @@
 import { Router } from 'express'
 import CashSession from '../models/CashSession.js'
 import { OrderModel } from "../models/Order.js";
-import {TableModel} from '../models/Table.js'
+import { LocalTableModel } from '../models/Table.js'
 
 const router = Router()
+
+const getOrder = () => OrderModel()
+const getTable = () => LocalTableModel()
 
 /** Normaliza número */
 function n(v: any) {
@@ -22,7 +25,7 @@ function n(v: any) {
 function getOrderGrandTotal(o: any) {
   const subtotal = n(o?.totals?.subtotal)
   const tax = n(o?.totals?.tax)
-  const tip = n(o?.totals?.tip) // si tu schema no lo tiene, queda 0
+  const tip = n(o?.totals?.tip)
   const grandTotal = n(o?.totals?.grandTotal)
 
   const grand = grandTotal > 0 ? grandTotal : (subtotal + tax + tip)
@@ -58,11 +61,10 @@ function methodBucket(method: any) {
 // Iniciar turno
 // ---------------------------------------------------------------------------
 router.post('/start', async (req, res) => {
-  const Order = OrderModel();
-const Table = TableModel();
+  const Order = getOrder()
+  const Table = getTable()
   const { openingBreakdown = [], openingFloat = 0 } = req.body || {}
 
-  // Opcional: cierra sesiones abiertas
   await CashSession.updateMany({ status: 'open' }, { status: 'closed', closedAt: new Date() })
 
   const session = await CashSession.create({
@@ -79,20 +81,18 @@ const Table = TableModel();
 // Sesión abierta (o null)
 // ---------------------------------------------------------------------------
 router.get('/current', async (_req, res) => {
-  const Order = OrderModel();
-const Table = TableModel();
+  const Order = getOrder()
+  const Table = getTable()
   const s = await CashSession.findOne({ status: 'open' }).sort({ openedAt: -1 }).lean()
   res.json(s || null)
 })
 
 // ---------------------------------------------------------------------------
 // Resumen en vivo del turno abierto
-// - Cuenta pagos por order.paidAt, payments[].paidAt o history[].at (action: 'paid')
-// - Si no hay payments registrados, crea uno sintético por (grandTotal) o (subtotal + tax + tip)
 // ---------------------------------------------------------------------------
 router.get('/current/summary', async (_req, res) => {
-  const Order = OrderModel();
-const Table = TableModel();
+  const Order = getOrder()
+  const Table = getTable()
   try {
     const open = await CashSession.findOne({ status: 'open' }).sort({ openedAt: -1 }).lean()
     if (!open) return res.json(null)
@@ -127,7 +127,7 @@ const Table = TableModel();
         ? paysInRange
         : [{
             method: 'Efectivo',
-            amount: getOrderGrandTotal(o), // ✅ FIX: ya no usa solo subtotal
+            amount: getOrderGrandTotal(o),
             paidAt: paidAtFallback,
           }]
 
@@ -171,11 +171,10 @@ const Table = TableModel();
 
 // ---------------------------------------------------------------------------
 // Cerrar turno
-// - Misma lógica que el resumen, y guarda totales + gastos de caja
 // ---------------------------------------------------------------------------
 router.post('/:id/close', async (req, res) => {
-  const Order = OrderModel();
-const Table = TableModel();
+  const Order = getOrder()
+  const Table = getTable()
   try {
     const { id } = req.params
     const {
@@ -220,7 +219,7 @@ const Table = TableModel();
         ? paysInRange
         : [{
             method: 'Efectivo',
-            amount: getOrderGrandTotal(o), // ✅ FIX
+            amount: getOrderGrandTotal(o),
             paidAt: paidAtFallback,
           }]
 
@@ -285,8 +284,8 @@ const Table = TableModel();
 // ADMIN: Purgar "mesas fantasma"
 // ---------------------------------------------------------------------------
 router.post('/cash-sessions/purge-ghost', async (req, res) => {
-  const Order = OrderModel();
-const Table = TableModel();
+  const Order = getOrder()
+  const Table = getTable()
   try {
     const {
       password,

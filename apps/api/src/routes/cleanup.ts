@@ -1,18 +1,20 @@
 // apps/api/src/routes/cleanup.ts
 import { Router } from 'express'
 import { OrderModel } from "../models/Order.js";
-import {TableModel} from '../models/Table.js'
+import { LocalTableModel } from '../models/Table.js'
 
 const r = Router()
 
-// (ya tienes /ghost-tables... lo dejamos)
+const getOrder = () => OrderModel()
+const getTable = () => LocalTableModel()
 
-// 🔎 Lista órdenes abiertas (para revisar antes de anular)
+// 🔎 Lista órdenes abiertas
 r.get('/open-orders', async (_req, res) => {
-  const Order = OrderModel();
-const Table = TableModel();
+  const Order = getOrder()
+  const Table = getTable()
+
   const orders = await Order.aggregate([
-    { $match: { status: { $in: ['open','sent_to_kitchen'] } } },
+    { $match: { status: { $in: ['open', 'sent_to_kitchen'] } } },
     {
       $lookup: {
         from: 'tables',
@@ -35,28 +37,28 @@ const Table = TableModel();
     },
     { $sort: { createdAt: -1 } }
   ])
+
   res.json(orders)
 })
 
-// ⚠️ Forzar anulación de órdenes abiertas (con o sin total) y liberar mesas
+// ⚠️ Forzar anulación de órdenes abiertas y liberar mesas
 r.post('/void-open', async (req, res) => {
-  const Order = OrderModel();
-const Table = TableModel();
+  const Order = getOrder()
+  const Table = getTable()
+
   try {
     const { password, tableIds = [], orderIds = [] } = req.body || {}
     if (password !== 'Nahomiliam2013') {
       return res.status(401).json({ error: 'Clave incorrecta' })
     }
 
-    // Filtro base: abiertas
-    const base: any = { status: { $in: ['open','sent_to_kitchen'] } }
+    const base: any = { status: { $in: ['open', 'sent_to_kitchen'] } }
 
-    // Limitar por tablas / órdenes si mandas IDs
     if (Array.isArray(orderIds) && orderIds.length) {
-      base._id = { $in: orderIds.map((id: string) => (id)) }
+      base._id = { $in: orderIds.map((id: string) => id) }
     }
     if (Array.isArray(tableIds) && tableIds.length) {
-      base.tableId = { $in: tableIds.map((id: string) => (id)) }
+      base.tableId = { $in: tableIds.map((id: string) => id) }
     }
 
     const match = await Order.find(base, { _id: 1, tableId: 1 }).lean()
@@ -65,7 +67,6 @@ const Table = TableModel();
     const ids = match.map(m => m._id)
     const tIds = match.map(m => m.tableId).filter(Boolean)
 
-    // 1) Anular
     const upd = await Order.updateMany(
       { _id: { $in: ids } },
       {
@@ -80,7 +81,6 @@ const Table = TableModel();
       }
     )
 
-    // 2) Liberar mesas
     const tablesUpd = await Table.updateMany(
       { _id: { $in: tIds } },
       { $set: { status: 'free' }, $unset: { currentOrderId: "" } }

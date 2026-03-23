@@ -22,6 +22,10 @@ export function initAtlas(uri?: string) {
 export function getConnForPromos() {
   return atlasConn ?? mongoose.connection;
 }
+// ✅ conexión LOCAL (la principal)
+export function getLocalConn() {
+  return mongoose.connection;
+}
 
 // ✅ NUEVO: OBLIGA Atlas (sin fallback)
 export function getAtlasConn() {
