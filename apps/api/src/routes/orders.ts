@@ -1026,9 +1026,11 @@ if (!anyExtra) {
 
 
 // POST /orders/online
+// POST /orders/online
 r.post('/online', async (req, res) => {
   const Order = getOrder()
-const Table = getAtlasTable()
+  const Table = getAtlasTable()
+
   try {
     const {
       source,
@@ -1082,52 +1084,109 @@ const Table = getAtlasTable()
     const subtotal = snap.reduce((acc: number, it: any) => acc + Number(it.lineTotal || 0), 0)
     const grandTotal = Number(total || subtotal)
 
-    const order = await Order.create({
+    // Buscar si ya existe una orden abierta/pendiente para la mesa virtual
+    let order = await Order.findOne({
       tableId: onlineTable._id,
-      source: source || 'app',
-      channel: 'online',
-      tableLabel: 'En línea',
+      status: { $in: ['pending', 'open', 'sent_to_kitchen'] },
+    })
 
-      status: 'pending',
-      paymentStatus: paymentStatus || 'paid',
-      paymentIntentId: String(paymentIntentId || '').trim(),
+    if (order) {
+      order.items.push(...snap)
 
-      serviceType: 'pickup',
-      customerName: (customerName || '').trim() || undefined,
-      generalNotes: (generalNotes || '').trim() || undefined,
+      const prevSubtotal = Number(order?.totals?.subtotal || 0)
+      const newSubtotal = +(prevSubtotal + subtotal).toFixed(2)
 
-      items: snap,
+      order.source = source || order.source || 'app'
+      order.channel = 'online'
+      order.tableLabel = 'En línea'
 
-      totals: {
-        subtotal,
+      // 👇 importante: no guardar "succeeded", guarda "paid"
+      order.paymentStatus = 'paid'
+      order.paymentIntentId = String(paymentIntentId || '').trim()
+
+      order.serviceType = 'pickup'
+      order.customerName = (customerName || '').trim() || order.customerName
+      order.generalNotes = (generalNotes || '').trim() || order.generalNotes
+
+      order.totals = {
+        subtotal: newSubtotal,
         tax: 0,
         tip: 0,
-        grandTotal,
-      },
+        grandTotal: newSubtotal,
+      }
 
-      payments: [
+      order.payments = [
+        ...(Array.isArray(order.payments) ? order.payments : []),
         {
           method: 'Stripe',
           amount: grandTotal,
           paidAt: new Date(),
           paymentIntentId: String(paymentIntentId || '').trim(),
         },
-      ],
+      ]
 
-      paidAt: new Date(),
+      order.paidAt = new Date()
 
-      history: [
+      order.history = [
+        ...(Array.isArray(order.history) ? order.history : []),
         {
           at: new Date(),
           action: 'created_from_app',
           by: 'app',
         },
-      ],
-    } as any)
+      ]
 
-    // La mesa virtual solo se marca abierta visualmente
+      await order.save()
+    } else {
+      order = await Order.create({
+        tableId: onlineTable._id,
+        source: source || 'app',
+        channel: 'online',
+        tableLabel: 'En línea',
+
+        status: 'pending',
+        // 👇 importante: no guardar "succeeded", guarda "paid"
+        paymentStatus: 'paid',
+        paymentIntentId: String(paymentIntentId || '').trim(),
+
+        serviceType: 'pickup',
+        customerName: (customerName || '').trim() || undefined,
+        generalNotes: (generalNotes || '').trim() || undefined,
+
+        items: snap,
+
+        totals: {
+          subtotal,
+          tax: 0,
+          tip: 0,
+          grandTotal,
+        },
+
+        payments: [
+          {
+            method: 'Stripe',
+            amount: grandTotal,
+            paidAt: new Date(),
+            paymentIntentId: String(paymentIntentId || '').trim(),
+          },
+        ],
+
+        paidAt: new Date(),
+
+        history: [
+          {
+            at: new Date(),
+            action: 'created_from_app',
+            by: 'app',
+          },
+        ],
+      } as any)
+    }
+
+    // 👇 aquí estaba el bug principal
     await Table.findByIdAndUpdate(onlineTable._id, {
       status: 'open',
+      currentOrderId: order._id,
     })
 
     return res.status(201).json({
@@ -1142,7 +1201,6 @@ const Table = getAtlasTable()
     })
   }
 })
-
 /* ===================  enviar a cocina  =================== */
 r.post('/:id/send', async (req, res) => {
   const Order = getOrder()

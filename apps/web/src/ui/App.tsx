@@ -159,8 +159,19 @@ const onlineBootRef = useRef(false);
 
 
   useEffect(() => {
-  onlineAudioRef.current = new Audio("/sounds/new-online-order.mp3");
-  onlineAudioRef.current.preload = "auto";
+  const audio = new Audio("/sounds/new-online-order.mp3");
+  audio.preload = "auto";
+  audio.volume = 1;
+
+  audio.addEventListener("canplaythrough", () => {
+    console.log("[AUDIO] listo para reproducirse");
+  });
+
+  audio.addEventListener("error", (e) => {
+    console.error("[AUDIO] error cargando archivo", e);
+  });
+
+  onlineAudioRef.current = audio;
 }, []);
 
 
