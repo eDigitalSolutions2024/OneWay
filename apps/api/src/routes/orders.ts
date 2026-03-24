@@ -1040,17 +1040,37 @@ r.post('/online', async (req, res) => {
       currency,
       items,
       customerName,
+      name,
+      nombre,
+      customer,
       generalNotes,
+      customerPhone,
     } = req.body || {}
+
+    const finalCustomerName = String(
+      customerName ||
+      name ||
+      nombre ||
+      customer?.name ||
+      customer?.fullName ||
+      ''
+    ).trim()
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'ITEMS_REQUIRED' })
     }
 
-    // Buscar mesa virtual "En línea"
-    const onlineTable = await Table.findOne({ name: 'En línea', type: 'virtual' }).lean()
-    if (!onlineTable?._id) {
-      return res.status(400).json({ error: 'ONLINE_TABLE_NOT_FOUND' })
+    // Evitar duplicados por reintento del mismo pago
+    const cleanPaymentIntentId = String(paymentIntentId || '').trim()
+    if (cleanPaymentIntentId) {
+      const existing = await Order.findOne({ paymentIntentId: cleanPaymentIntentId }).lean()
+      if (existing?._id) {
+        return res.status(200).json({
+          ok: true,
+          order: existing,
+          reused: true,
+        })
+      }
     }
 
     const snap = items.map((it: any) => {
@@ -1062,13 +1082,12 @@ r.post('/online', async (req, res) => {
       const milk = pickMilkType(selectedOptions)
       const temp = pickTemp(selectedOptions)
       const flavors = pickFlavors(selectedOptions)
-
       const modifiersApplied = buildModifiersFromSelectedOptions(selectedOptions)
 
       return {
         productId: mongoose.isValidObjectId(it?.productId) ? it.productId : undefined,
-        nameSnapshot: String(it?.title || 'Producto').trim(),
-        categorySnapshot: String(it?.categorySnapshot || 'General').trim(),
+        nameSnapshot: String(it?.title || it?.name || 'Producto').trim(),
+        categorySnapshot: String(it?.categorySnapshot || it?.category || 'General').trim(),
         qty,
         unitPrice,
         lineTotal,
@@ -1081,110 +1100,74 @@ r.post('/online', async (req, res) => {
       }
     })
 
-    const subtotal = snap.reduce((acc: number, it: any) => acc + Number(it.lineTotal || 0), 0)
-    const grandTotal = Number(total || subtotal)
+    const subtotal = +snap.reduce((acc: number, it: any) => acc + Number(it.lineTotal || 0), 0).toFixed(2)
+    const grandTotal = +(Number(total || subtotal)).toFixed(2)
 
-    // Buscar si ya existe una orden abierta/pendiente para la mesa virtual
-    let order = await Order.findOne({
-      tableId: onlineTable._id,
-      status: { $in: ['pending', 'open', 'sent_to_kitchen'] },
-    })
+    // Crear una mesa virtual nueva por cada pedido
+    const shortId =
+      cleanPaymentIntentId
+        ? cleanPaymentIntentId.slice(-6)
+        : Date.now().toString().slice(-6)
 
-    if (order) {
-      order.items.push(...snap)
+    const createdTable = await Table.create({
+      name: finalCustomerName
+        ? `Online - ${finalCustomerName} - ${shortId}`
+        : `Online - ${shortId}`,
+      type: 'virtual',
+      status: 'open',
+      serviceMode: 'pickup',
+      onlineOrder: true,
+      customerName: finalCustomerName || undefined,
+      customerPhone: String(customerPhone || '').trim() || undefined,
+      reference: cleanPaymentIntentId || undefined,
+    } as any)
 
-      const prevSubtotal = Number(order?.totals?.subtotal || 0)
-      const newSubtotal = +(prevSubtotal + subtotal).toFixed(2)
+    const order = await Order.create({
+      tableId: createdTable._id,
+      source: source || 'app',
+      channel: 'online',
+      tableLabel: createdTable.name,
 
-      order.source = source || order.source || 'app'
-      order.channel = 'online'
-      order.tableLabel = 'En línea'
+      status: 'pending',
+      paymentStatus: 'paid',
+      paymentIntentId: cleanPaymentIntentId || undefined,
+      currency: String(currency || 'mxn').trim().toLowerCase(),
 
-      // 👇 importante: no guardar "succeeded", guarda "paid"
-      order.paymentStatus = 'paid'
-      order.paymentIntentId = String(paymentIntentId || '').trim()
+      serviceType: 'pickup',
+      customerName: finalCustomerName || undefined,
+      generalNotes: String(generalNotes || '').trim() || undefined,
 
-      order.serviceType = 'pickup'
-      order.customerName = (customerName || '').trim() || order.customerName
-      order.generalNotes = (generalNotes || '').trim() || order.generalNotes
+      items: snap,
 
-      order.totals = {
-        subtotal: newSubtotal,
+      totals: {
+        subtotal,
         tax: 0,
         tip: 0,
-        grandTotal: newSubtotal,
-      }
+        grandTotal,
+      },
 
-      order.payments = [
-        ...(Array.isArray(order.payments) ? order.payments : []),
+      payments: [
         {
           method: 'Stripe',
           amount: grandTotal,
           paidAt: new Date(),
-          paymentIntentId: String(paymentIntentId || '').trim(),
+          paymentIntentId: cleanPaymentIntentId || undefined,
+          status: 'paid',
         },
-      ]
+      ],
 
-      order.paidAt = new Date()
+      paidAt: new Date(),
 
-      order.history = [
-        ...(Array.isArray(order.history) ? order.history : []),
+      history: [
         {
           at: new Date(),
           action: 'created_from_app',
           by: 'app',
         },
-      ]
+      ],
+    } as any)
 
-      await order.save()
-    } else {
-      order = await Order.create({
-        tableId: onlineTable._id,
-        source: source || 'app',
-        channel: 'online',
-        tableLabel: 'En línea',
-
-        status: 'pending',
-        // 👇 importante: no guardar "succeeded", guarda "paid"
-        paymentStatus: 'paid',
-        paymentIntentId: String(paymentIntentId || '').trim(),
-
-        serviceType: 'pickup',
-        customerName: (customerName || '').trim() || undefined,
-        generalNotes: (generalNotes || '').trim() || undefined,
-
-        items: snap,
-
-        totals: {
-          subtotal,
-          tax: 0,
-          tip: 0,
-          grandTotal,
-        },
-
-        payments: [
-          {
-            method: 'Stripe',
-            amount: grandTotal,
-            paidAt: new Date(),
-            paymentIntentId: String(paymentIntentId || '').trim(),
-          },
-        ],
-
-        paidAt: new Date(),
-
-        history: [
-          {
-            at: new Date(),
-            action: 'created_from_app',
-            by: 'app',
-          },
-        ],
-      } as any)
-    }
-
-    // 👇 aquí estaba el bug principal
-    await Table.findByIdAndUpdate(onlineTable._id, {
+    await Table.findByIdAndUpdate(createdTable._id, {
       status: 'open',
       currentOrderId: order._id,
     })
@@ -1192,6 +1175,7 @@ r.post('/online', async (req, res) => {
     return res.status(201).json({
       ok: true,
       order,
+      table: createdTable,
     })
   } catch (err) {
     console.error('POST /orders/online error:', err)

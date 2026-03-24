@@ -12,7 +12,22 @@ import PromosTab from "./PromosTab";
 const API = import.meta.env.VITE_API_URL || "http://localhost:4000";
 
 /* ---------- Tipos ---------- */
-type Table = { _id: string; name: string; status: string; currentOrderId?: string };
+type Table = {
+  _id: string;
+  name: string;
+  status: string;
+  currentOrderId?: string;
+
+  // nuevos
+  type?: "physical" | "virtual";
+  serviceMode?: "dine-in" | "takeaway" | "pickup";
+  onlineOrder?: boolean;
+  customerName?: string;
+  customerPhone?: string;
+  reference?: string;
+};
+
+
 type Order = {
   _id: string;
   tableId: string;
@@ -212,6 +227,31 @@ useEffect(() => {
   }
 
   onlineSeenRef.current = currentIds;
+}, [openOrders]);
+
+
+
+const onlineOpenOrders = useMemo(() => {
+  return (openOrders || []).filter((o: any) => {
+    return (
+      ((o as any).channel === "online" ||
+        (o as any).source === "app" ||
+        (o as any).serviceMode === "pickup" ||
+        (o as any).tableName?.toLowerCase?.().includes("online")) &&
+      ["pending", "open", "sent_to_kitchen"].includes(o.status)
+    );
+  });
+}, [openOrders]);
+
+const regularOpenOrders = useMemo(() => {
+  return (openOrders || []).filter((o: any) => {
+    return !(
+      (o as any).channel === "online" ||
+      (o as any).source === "app" ||
+      (o as any).serviceMode === "pickup" ||
+      (o as any).tableName?.toLowerCase?.().includes("online")
+    );
+  });
 }, [openOrders]);
 
 
@@ -436,7 +476,15 @@ function ensureShiftOrWarn(): boolean {
 
   /* ---------- TAKEAWAY: nombre del cliente ---------- */
   const [customerName, setCustomerName] = useState("");
-  const isTakeaway = /llevar/i.test(currentTable?.name || "");
+
+const isOnlineOrder =
+  !!currentTable?.onlineOrder ||
+  currentTable?.serviceMode === "pickup" ||
+  /online/i.test(currentTable?.name || "");
+
+const isTakeaway =
+  /llevar/i.test(currentTable?.name || "") ||
+  currentTable?.serviceMode === "pickup";
 
   /* -------- utils -------- */
   const normalize = (s: string) =>
@@ -728,24 +776,30 @@ const menuForUI = useMemo(() => {
       // 👈 aquí
     setDraftItems([]);
 
-    const _isTakeaway = /llevar/i.test(t?.name || "");
+    const _isTakeaway =
+  /llevar/i.test(t?.name || "") ||
+  t?.serviceMode === "pickup" ||
+  !!t?.onlineOrder;
 
     if (t.currentOrderId) {
       try {
         const o = await fetchOrder(t.currentOrderId);
 
-        const mapped: Line[] = (o.items || []).map((it: any) => ({
-          _id: it.productId || it._id,
-          productId: it.productId || it._id,
-          name: it.nameSnapshot || it.name,
-          unitPrice: Number(it.unitPrice) || 0,
-          qty: Number(it.qty) || 1,
-          modifiersApplied: it.modifiersApplied,
-          notes: it.notes,
-          milkType: it.milkType ?? null,
-          temp: it.temp ?? null,
-        }));
+        console.log("ORDER DETAIL:", o);
+console.log("ORDER DETAIL ITEMS:", o?.items);
 
+
+        const mapped: Line[] = (o.items || []).map((it: any) => ({
+  _id: it.productId || it._id,
+  productId: it.productId || it._id,
+  name: it.nameSnapshot || it.name || it.title || "Producto",
+  unitPrice: Number(it.unitPrice ?? it.price ?? 0),
+  qty: Number(it.qty || 1),
+  modifiersApplied: it.modifiersApplied || [],
+  notes: it.notes,
+  milkType: it.milkType ?? null,
+  temp: it.temp ?? null,
+}));
         setLockedItems(mapped);
         if (o.tipRate != null) setTipRate(o.tipRate);
         setCustomerName(_isTakeaway ? o?.customerName || "" : "");
@@ -926,7 +980,11 @@ function addProductToDraft(p: any) {
         })),
         tipRate,
         customerName: isTakeaway ? (customerName || "").trim() : undefined,
-        serviceType: isTakeaway ? "takeaway" : "dine-in",
+serviceType: currentTable?.serviceMode === "pickup"
+  ? "takeaway"
+  : isTakeaway
+  ? "takeaway"
+  : "dine-in",
       };
 
       const r = await fetch(`${API}/orders`, {
@@ -1206,7 +1264,80 @@ setLinkOpen(false);
         {tab === "inventario" && <InventoryPage />}
 
         {/* Mesas */}
-        {tab === "mesas" && <MesasPage openOrderFor={openOrderFor} />}
+        {tab === "mesas" && (
+  <div className="space-y-6">
+    <MesasPage openOrderFor={openOrderFor} />
+
+    <section className="card p-4">
+      <div className="mb-3 flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold">Pedidos en línea</h2>
+          <p className="text-sm text-gray-500">
+            Pedidos recibidos desde la app, separados de las mesas físicas.
+          </p>
+        </div>
+
+        <div className="rounded-full bg-gray-100 px-3 py-1 text-sm font-medium">
+          {onlineOpenOrders.length} activo(s)
+        </div>
+      </div>
+
+      {onlineOpenOrders.length === 0 ? (
+        <div className="rounded-xl border p-4 text-sm text-gray-500">
+          No hay pedidos en línea activos.
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {onlineOpenOrders.map((o: any) => (
+            <button
+              key={o._id}
+              className="rounded-xl border bg-white p-4 text-left transition hover:shadow-md"
+              onClick={async () => {
+                try {
+                  const full = await fetchOrder(o._id);
+
+                  openOrderFor({
+                    _id: full.tableId,
+                    name: (o as any).tableName || `Online #${String(o._id).slice(-6)}`,
+                    status: "open",
+                    currentOrderId: full._id,
+                    type: "virtual",
+                    serviceMode: "pickup",
+                    onlineOrder: true,
+                    customerName: full.customerName,
+                  });
+                } catch (e) {
+                  console.error("Error abriendo pedido online:", e);
+                }
+              }}
+            >
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <div className="font-semibold">
+                  {(o as any).tableName || `Online #${String(o._id).slice(-6)}`}
+                </div>
+                <span className="rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
+                  {o.status}
+                </span>
+              </div>
+
+              <div className="text-sm text-gray-600">
+                Cliente: {o.customerName || "Sin nombre"}
+              </div>
+
+              <div className="mt-1 text-sm text-gray-600">
+                Items: {o.items?.reduce((a: number, it: any) => a + (it.qty || 0), 0) ?? 0}
+              </div>
+
+              <div className="mt-1 text-sm font-medium">
+                Total: {money(Number(o.totals?.subtotal || 0))}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  </div>
+)}
 
         {/* Orden */}
         {tab === "orden" && (
@@ -1274,9 +1405,19 @@ setLinkOpen(false);
 
             {/* Orden derecha */}
             <aside className="card p-4 md:sticky top-4 self-start">
-              <div className="mb-3 flex items-center justify-between gap-2">
-  <h2 className="text-xl font-semibold">Orden {currentTable?.name}</h2>
-</div>
+  <div className="mb-3 flex items-center justify-between gap-2">
+    <h2 className="text-xl font-semibold">
+      {isOnlineOrder ? "Pedido en línea" : "Orden"} {currentTable?.name}
+    </h2>
+  </div>
+
+  {isOnlineOrder && customerName && (
+    <div className="mb-3 rounded-xl border bg-gray-50 p-3 text-sm">
+      <div>
+        Cliente: <span className="font-semibold">{customerName}</span>
+      </div>
+    </div>
+  )}
 
                   
 
@@ -1286,17 +1427,17 @@ setLinkOpen(false);
 
 
               {/* Sólo si es PARA LLEVAR pedimos el nombre */}
-              {isTakeaway && (
-                <div className="mb-3">
-                  <label className="text-sm font-medium">Nombre del cliente (para llevar)</label>
-                  <input
-                    className="mt-1 w-full rounded-lg border p-2"
-                    placeholder="Ej. Karla"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                  />
-                </div>
-              )}
+              {isTakeaway && !isOnlineOrder && (
+  <div className="mb-3">
+    <label className="text-sm font-medium">Nombre del cliente (para llevar)</label>
+    <input
+      className="mt-1 w-full rounded-lg border p-2"
+      placeholder="Ej. Karla"
+      value={customerName}
+      onChange={(e) => setCustomerName(e.target.value)}
+    />
+  </div>
+)}
 
               {/* Locked */}
               {lockedItems.length > 0 && (
