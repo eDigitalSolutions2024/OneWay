@@ -194,11 +194,16 @@ const onlineBootRef = useRef(false);
 
 useEffect(() => {
   const onlineOrders = (openOrders || []).filter((o: any) => {
-    return (
-      ((o as any).channel === "online" || (o as any).tableName === "En línea") &&
-      ["pending", "open", "sent_to_kitchen"].includes(o.status)
-    );
-  });
+  return (
+    (
+      (o as any).channel === "online" ||
+      (o as any).source === "app" ||
+      (o as any).serviceType === "pickup" ||
+      (o as any).serviceMode === "pickup"
+    ) &&
+    ["pending", "open", "sent_to_kitchen"].includes(o.status)
+  );
+});
 
   const currentIds = new Set(onlineOrders.map((o) => String(o._id)));
   const prevIds = onlineSeenRef.current;

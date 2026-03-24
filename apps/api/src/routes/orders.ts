@@ -778,10 +778,14 @@ const Table = getLocalTable()
     const tables = await Table.find({ _id: { $in: ids } }, { name: 1 }).lean()
     const tmap = new Map(tables.map(t => [String(t._id), t.name]))
 
-    const withTableName = orders.map(o => ({
-      ...o,
-      tableName: tmap.get(String(o.tableId)) || `Mesa ${String(o.tableId).slice(-4)}`,
-    }))
+   const withTableName = orders.map(o => ({
+  ...o,
+  tableName: tmap.get(String(o.tableId)) || `Mesa ${String(o.tableId).slice(-4)}`,
+  customerName:
+    o.customerName ||
+    (o as any).customer?.name ||
+    '',
+}))
 
     res.json(withTableName)
   } catch (err) {
