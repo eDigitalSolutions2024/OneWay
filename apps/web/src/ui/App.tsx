@@ -142,13 +142,69 @@ function CustomerDisplay() {
 /* =========================================================================
    APP DEL POS
    ========================================================================= */
-function StaffApp() {
+
+
+
+
+   function StaffApp() {
   const [tab, setTab] = useState<Tab>("mesas");
   const [currentTable, setCurrentTable] = useState<Table | undefined>();
   const [menu, setMenu] = useState<any[]>([]);
   const [sendingKitchen, setSendingKitchen] = useState(false);
   const sendingKitchenRef = useRef(false); // ✅ candado inmediato (no depende del render)
-  
+  const [openOrders, setOpenOrders] = useState<Order[]>([]);
+const onlineSeenRef = useRef<Set<string>>(new Set());
+const onlineAudioRef = useRef<HTMLAudioElement | null>(null);
+const onlineBootRef = useRef(false);
+
+
+  useEffect(() => {
+  onlineAudioRef.current = new Audio("/sounds/new-online-order.mp3");
+  onlineAudioRef.current.preload = "auto";
+}, []);
+
+
+
+
+useEffect(() => {
+  const onlineOrders = (openOrders || []).filter((o: any) => {
+    return (
+      ((o as any).channel === "online" || (o as any).tableName === "En línea") &&
+      ["pending", "open", "sent_to_kitchen"].includes(o.status)
+    );
+  });
+
+  const currentIds = new Set(onlineOrders.map((o) => String(o._id)));
+  const prevIds = onlineSeenRef.current;
+
+  if (!onlineBootRef.current) {
+    onlineSeenRef.current = currentIds;
+    onlineBootRef.current = true;
+    return;
+  }
+
+  const newIds = [...currentIds].filter((id) => !prevIds.has(id));
+
+  if (newIds.length > 0) {
+    const playAlert = async () => {
+      try {
+        if (onlineAudioRef.current) {
+          onlineAudioRef.current.currentTime = 0;
+          await onlineAudioRef.current.play();
+        }
+      } catch (err) {
+        console.warn("No se pudo reproducir alerta de pedido online:", err);
+      }
+    };
+
+    playAlert();
+  }
+
+  onlineSeenRef.current = currentIds;
+}, [openOrders]);
+
+
+
   // ✅ Listener global para cambiar de tab desde cualquier componente
   useEffect(() => {
     const handler = (e: Event) => {
@@ -337,7 +393,7 @@ function ensureShiftOrWarn(): boolean {
   const PREMIUM_MILKS = new Set<MilkType>(["soya", "almendra", "coco"]);
 
   // Cobro
-  const [openOrders, setOpenOrders] = useState<Order[]>([]);
+  
   const [payMethod, setPayMethod] = useState<PayMethod>("Efectivo");
   const [payTotals, setPayTotals] = useState<{ subtotal: number; tax: number }>({
     subtotal: 0,
@@ -508,15 +564,28 @@ function ensureShiftOrWarn(): boolean {
   }
 
   /* -------- efectos -------- */
-  useEffect(() => {
-    fetchMenu().then(setMenu).catch((e) => console.error("Error al cargar menú:", e));
+ useEffect(() => {
+  fetchMenu().then(setMenu).catch((e) => console.error("Error al cargar menú:", e));
+  refreshOpenOrders();
+
+  const refresh = () => {
+    fetchMenu().then(setMenu).catch((e) => console.error("Error refrescando menú:", e));
     refreshOpenOrders();
-    const refresh = () => {
-      fetchMenu().then(setMenu).catch((e) => console.error("Error refrescando menú:", e));
-    };
-    window.addEventListener("menu:refresh" as any, refresh);
-    return () => window.removeEventListener("menu:refresh" as any, refresh);
-  }, []);
+  };
+
+  const intervalId = setInterval(() => {
+    refreshOpenOrders();
+  }, 5000);
+
+  window.addEventListener("menu:refresh" as any, refresh);
+
+  return () => {
+    clearInterval(intervalId);
+    window.removeEventListener("menu:refresh" as any, refresh);
+  };
+}, []);
+
+
   useEffect(() => {
     if (tab === "cobro") checkShift();
   }, [tab]);
