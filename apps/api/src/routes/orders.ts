@@ -775,7 +775,11 @@ const Table = getLocalTable()
     const orders = await Order.find(filter).sort({ createdAt: -1 }).lean()
     const ids = [...new Set(orders.map(o => String(o.tableId)))]
 
-    const tables = await Table.find({ _id: { $in: ids } }, { name: 1 }).lean()
+    const tables = await Table.find(
+  { _id: { $in: ids } },
+  { name: 1, customerName: 1, serviceMode: 1, onlineOrder: 1 }
+).lean()
+
     const tmap = new Map(tables.map(t => [String(t._id), t.name]))
 
    const withTableName = orders.map(o => ({
@@ -786,6 +790,14 @@ const Table = getLocalTable()
     (o as any).customer?.name ||
     '',
 }))
+
+console.log("[GET /orders] sample:", withTableName.map(o => ({
+  _id: o._id,
+  customerName: o.customerName,
+  tableName: o.tableName,
+  source: o.source,
+  channel: o.channel
+})));
 
     res.json(withTableName)
   } catch (err) {
@@ -1126,6 +1138,9 @@ r.post('/online', async (req, res) => {
       reference: cleanPaymentIntentId || undefined,
     } as any)
 
+console.log("[POS] req.body.customerName:", req.body?.customerName);
+console.log("[POS] finalCustomerName:", finalCustomerName);
+
     const order = await Order.create({
       tableId: createdTable._id,
       source: source || 'app',
@@ -1170,6 +1185,9 @@ r.post('/online', async (req, res) => {
         },
       ],
     } as any)
+
+
+    console.log("[POS] order.customerName guardado:", order.customerName);
 
     await Table.findByIdAndUpdate(createdTable._id, {
       status: 'open',
