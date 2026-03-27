@@ -1259,6 +1259,68 @@ setLinkOpen(false);
     }
   }
 
+
+
+  async function handleDeliverOnlineOrder() {
+  if (!currentTable?.currentOrderId) {
+    alert("Selecciona un pedido online.");
+    return;
+  }
+
+  try {
+    const loyaltyUserId = linkedUser?._id || null;
+
+    const r = await fetch(`${API}/orders/${currentTable.currentOrderId}/deliver`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ loyaltyUserId }),
+    });
+
+    const data = await r.json();
+
+    if (!r.ok) {
+      console.error(data);
+      alert(data?.error || "No se pudo entregar el pedido.");
+      return;
+    }
+
+    const deliveredOrderId = currentTable.currentOrderId;
+
+    setLockedItems([]);
+    setDraftItems([]);
+
+    if (deliveredOrderId) {
+      setLinkedUsersByOrder((prev) => {
+        const copy = { ...prev };
+        delete copy[deliveredOrderId];
+        return copy;
+      });
+    }
+
+    setLinkError("");
+    setQrInput("");
+    setLinkOpen(false);
+
+    setCurrentTable((prev) =>
+      prev ? { ...prev, currentOrderId: undefined, status: "free" } : prev
+    );
+
+    await refreshOpenOrders();
+    setTab("mesas");
+
+    const pts = Number(data?.pointsAwarded || 0);
+    alert(
+      pts > 0
+        ? `Pedido entregado. BuddyCoins abonados: ${pts}`
+        : "Pedido entregado."
+    );
+  } catch (err) {
+    console.error(err);
+    alert("Error de red al entregar pedido.");
+  }
+}
+
+
   /* -------- render POS -------- */
   return (
     <>
@@ -1298,23 +1360,39 @@ setLinkOpen(false);
               key={o._id}
               className="rounded-xl border bg-white p-4 text-left transition hover:shadow-md"
               onClick={async () => {
-                try {
-                  const full = await fetchOrder(o._id);
+  try {
+    const full = await fetchOrder(o._id);
 
-                  openOrderFor({
-                    _id: full.tableId,
-                    name: (o as any).tableName || `Online #${String(o._id).slice(-6)}`,
-                    status: "open",
-                    currentOrderId: full._id,
-                    type: "virtual",
-                    serviceMode: "pickup",
-                    onlineOrder: true,
-                    customerName: full.customerName,
-                  });
-                } catch (e) {
-                  console.error("Error abriendo pedido online:", e);
-                }
-              }}
+    openOrderFor({
+      _id: full.tableId,
+      name: (o as any).tableName || `Online #${String(o._id).slice(-6)}`,
+      status: "open",
+      currentOrderId: full._id,
+      type: "virtual",
+      serviceMode: "pickup",
+      onlineOrder: true,
+      customerName: full.customerName,
+    });
+
+    const sendRes = await fetch(`${API}/orders/${full._id}/send`, {
+      method: "POST",
+    });
+
+    const sendBody = await sendRes.json().catch(() => null);
+
+    if (!sendRes.ok) {
+      console.error("Error al imprimir comanda online:", sendBody || sendRes.status);
+    } else if (sendBody?.skipped) {
+      console.log("La comanda ya había sido impresa, no se reimprimió.");
+    } else {
+      console.log("Comanda online impresa al entrar a la mesa.");
+    }
+
+    await refreshOpenOrders();
+  } catch (e) {
+    console.error("Error abriendo pedido online:", e);
+  }
+}}
             >
               <div className="mb-1 flex items-center justify-between gap-2">
                 <div className="font-semibold">
@@ -1639,18 +1717,36 @@ setLinkOpen(false);
                 </div>
 
                 <div className="flex gap-2 pt-2">
-                  <button
-                    className="btn btn-primary flex-1 disabled:opacity-50"
-                    onClick={sendToKitchen}
-                    disabled={draftItems.length === 0 || sendingKitchen}
-                    title={sendingKitchen ? "Enviando…" : draftItems.length ? "Enviar a cocina" : "No hay nuevos productos"}
-                  >
-                    {sendingKitchen ? "Enviando…" : "Enviar a cocina"}
-                  </button>
-                  <button className="btn btn-ghost" onClick={() => setTab("mesas")}>
-                    Cancelar
-                  </button>
-                </div>
+  {isOnlineOrder ? (
+    <button
+      className="btn btn-primary flex-1"
+      onClick={handleDeliverOnlineOrder}
+      disabled={!currentTable?.currentOrderId}
+      title="Marcar pedido como entregado"
+    >
+      Entregar pedido
+    </button>
+  ) : (
+    <button
+      className="btn btn-primary flex-1 disabled:opacity-50"
+      onClick={sendToKitchen}
+      disabled={draftItems.length === 0 || sendingKitchen}
+      title={
+        sendingKitchen
+          ? "Enviando…"
+          : draftItems.length
+          ? "Enviar a cocina"
+          : "No hay nuevos productos"
+      }
+    >
+      {sendingKitchen ? "Enviando…" : "Enviar a cocina"}
+    </button>
+  )}
+
+  <button className="btn btn-ghost" onClick={() => setTab("mesas")}>
+    Cancelar
+  </button>
+</div>
               </div>
             </aside>
           </div>
@@ -1738,7 +1834,7 @@ setLinkOpen(false);
 
             {/* Órdenes abiertas */}
             <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {openOrders.map((o) => {
+              {regularOpenOrders.map((o) => {
                 const totalSinPropina = Number(o.totals?.subtotal ?? 0);
                 const isSelected = currentTable?.currentOrderId === o._id;
 

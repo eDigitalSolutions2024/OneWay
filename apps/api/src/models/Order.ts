@@ -58,6 +58,7 @@ const orderSchema = new Schema(
     tableId: { type: Schema.Types.ObjectId, ref: 'Table' },
     source: { type: String, enum: ['pos', 'app'], default: 'pos', index: true },
 channel: { type: String, enum: ['local', 'online'], default: 'local' },
+appUserId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
 tableLabel: { type: String, trim: true, default: '' },
 
 paymentStatus: {
@@ -133,6 +134,7 @@ orderSchema.index({ inventoryDoneSupplies: 1 })
 orderSchema.index({ source: 1, status: 1, createdAt: -1 })
 orderSchema.index({ tableLabel: 1, status: 1, createdAt: -1 })
 orderSchema.index({ paymentIntentId: 1 })
+orderSchema.index({ appUserId: 1, channel: 1, createdAt: -1 })
 
 export function OrderModel() {
   const conn = getAtlasConn()

@@ -806,6 +806,41 @@ console.log("[GET /orders] sample:", withTableName.map(o => ({
   }
 })
 
+
+// GET /orders/my/:userId
+r.get('/my/:userId', async (req, res) => {
+  const Order = getOrder()
+
+  try {
+    const { userId } = req.params
+
+    if (!userId) {
+      return res.status(400).json({ ok: false, error: 'USER_ID_REQUIRED' })
+    }
+
+    const orders = await Order.find({
+      appUserId: userId,
+      channel: 'online',
+    })
+      .sort({ createdAt: -1 })
+      .lean()
+
+    return res.json({
+      ok: true,
+      orders,
+    })
+  } catch (err) {
+    console.error('GET /orders/my/:userId error:', err)
+    return res.status(500).json({
+      ok: false,
+      error: 'MY_ORDERS_FAILED',
+      details: (err as any)?.message,
+    })
+  }
+})
+
+
+
 // GET /orders/:id
 r.get('/:id', async (req, res) => {
   const Order = getOrder()
@@ -1061,6 +1096,7 @@ r.post('/online', async (req, res) => {
       customer,
       generalNotes,
       customerPhone,
+      userId, // 👈 AGREGAR
     } = req.body || {}
 
     const finalCustomerName = String(
@@ -1145,6 +1181,8 @@ console.log("[POS] finalCustomerName:", finalCustomerName);
       tableId: createdTable._id,
       source: source || 'app',
       channel: 'online',
+
+      appUserId: userId || undefined,
       tableLabel: createdTable.name,
 
       status: 'pending',
@@ -1166,14 +1204,15 @@ console.log("[POS] finalCustomerName:", finalCustomerName);
       },
 
       payments: [
-        {
-          method: 'Stripe',
-          amount: grandTotal,
-          paidAt: new Date(),
-          paymentIntentId: cleanPaymentIntentId || undefined,
-          status: 'paid',
-        },
-      ],
+  {
+    method: 'Transferencia',
+    amount: grandTotal,
+    paidAt: new Date(),
+    reference: cleanPaymentIntentId || undefined,
+    status: 'paid',
+    note: 'Pago desde app / Stripe',
+  },
+],
 
       paidAt: new Date(),
 
@@ -1185,6 +1224,24 @@ console.log("[POS] finalCustomerName:", finalCustomerName);
         },
       ],
     } as any)
+
+
+    // 🔥 IMPRIMIR AUTOMÁTICO PARA PEDIDOS ONLINE
+/*try {
+  const sendRes = await fetch(`${process.env.POS_URL}/orders/${order._id}/send`, {
+    method: 'POST',
+  });
+
+  const sendBody = await sendRes.json().catch(() => null);
+
+  if (!sendRes.ok) {
+    console.error('[ONLINE] Error al imprimir comanda:', sendBody || sendRes.status);
+  } else {
+    console.log('[ONLINE] Comanda enviada automáticamente');
+  }
+} catch (err) {
+  console.error('[ONLINE] Error llamando /send:', err);
+}*/
 
 
     console.log("[POS] order.customerName guardado:", order.customerName);
@@ -1486,6 +1543,59 @@ try {
   } catch (err) {
     console.error('POST /orders/:id/pay error:', err)
     res.status(500).json({ error: 'Error paying order', details: (err as any)?.message })
+  }
+})
+
+/* ===================  entregar pedido online  =================== */
+r.post('/:id/deliver', async (req, res) => {
+  const Order = getOrder()
+  const Table = getLocalTable()
+
+  try {
+    const order = await Order.findById(req.params.id)
+    if (!order) return res.status(404).json({ error: 'Orden no encontrada' })
+
+    const isOnline =
+      order.channel === 'online' ||
+      order.source === 'app' ||
+      order.serviceType === 'pickup'
+
+    if (!isOnline) {
+      return res.status(400).json({ error: 'DELIVER_ONLY_FOR_ONLINE_ORDERS' })
+    }
+
+    if (order.status === 'delivered') {
+      return res.json({
+        ok: true,
+        alreadyDelivered: true,
+        orderId: order._id,
+      })
+    }
+
+    order.status = 'delivered'
+    ;(order as any).deliveredAt = new Date()
+    order.history?.push({ at: new Date(), action: 'delivered', by: 'POS' })
+
+    await order.save()
+
+    if (order.tableId && mongoose.isValidObjectId(order.tableId)) {
+      await Table.findByIdAndUpdate(order.tableId, {
+        status: 'free',
+        currentOrderId: null,
+      })
+    }
+
+    res.json({
+      ok: true,
+      orderId: order._id,
+      delivered: true,
+    })
+  } catch (err) {
+    console.error('POST /orders/:id/deliver error:', err)
+    res.status(500).json({
+      error: 'Error delivering order',
+      details: (err as any)?.message,
+    })
   }
 })
 
