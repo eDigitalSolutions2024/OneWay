@@ -1,5 +1,5 @@
 // apps/api/src/utils/inventory.ts
-import { OrderModel } from "../models/Order.js";
+import { LocalOrderModel } from "../models/Order.js";
 import Product from "../models/Product.js";
 
 
@@ -13,7 +13,7 @@ import Product from "../models/Product.js";
  * - Guarda movimientos en order.inventoryMovements[] para auditoría.
  */
 export async function consumeInventoryForOrder(orderId: string) {
-  const Order = OrderModel();
+ const Order = LocalOrderModel();
   const order = await Order.findById(orderId).lean();
   if (!order) return { ok: false, reason: "order-not-found" };
   if ((order as any).inventoryDoneProducts) return { ok: true, skipped: true };

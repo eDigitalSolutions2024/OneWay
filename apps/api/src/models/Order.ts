@@ -1,6 +1,6 @@
 // apps/api/src/models/Order.ts
 import { Schema } from 'mongoose'
-import { getAtlasConn } from '../db/connections.js'
+import { getAtlasConn, getLocalConn } from '../db/connections.js'
 
 const orderItem = new Schema(
   {
@@ -57,21 +57,23 @@ const orderSchema = new Schema(
   {
     tableId: { type: Schema.Types.ObjectId, ref: 'Table' },
     source: { type: String, enum: ['pos', 'app'], default: 'pos', index: true },
-channel: { type: String, enum: ['local', 'online'], default: 'local' },
-appUserId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
-tableLabel: { type: String, trim: true, default: '' },
+    channel: { type: String, enum: ['local', 'online'], default: 'local' },
+    appUserId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+    tableLabel: { type: String, trim: true, default: '' },
 
-paymentStatus: {
-  type: String,
-  enum: ['pending', 'paid', 'failed', 'refunded'],
-  default: 'pending'
-},
-paymentIntentId: { type: String, trim: true, default: '', index: true },
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'paid', 'failed', 'refunded'],
+      default: 'pending'
+    },
+    paymentIntentId: { type: String, trim: true, default: '' },
+
     status: {
-  type: String,
-  enum: ['open', 'sent_to_kitchen', 'pending', 'preparing', 'ready', 'paid', 'delivered', 'cancelled'],
-  default: 'open'
-},
+      type: String,
+      enum: ['open', 'sent_to_kitchen', 'pending', 'preparing', 'ready', 'paid', 'delivered', 'cancelled'],
+      default: 'open'
+    },
+
     items: [orderItem],
     totals,
     payments: [payment],
@@ -80,7 +82,6 @@ paymentIntentId: { type: String, trim: true, default: '', index: true },
     customerName: { type: String, trim: true },
     generalNotes: { type: String, trim: true },
 
-    // control de impresión y métricas
     _kitchenHashLastPrinted: { type: String },
     kitchenPrintedAt: { type: Date },
     kitchenPrintCount: { type: Number, default: 0 },
@@ -88,22 +89,20 @@ paymentIntentId: { type: String, trim: true, default: '', index: true },
     barPrintedAt: { type: Date },
     barPrintCount: { type: Number, default: 0 },
 
-    // Acumulados para delta-print
-    _barTotalsMap:     { type: Map, of: Number, default: {} },
+    _barTotalsMap: { type: Map, of: Number, default: {} },
     _kitchenTotalsMap: { type: Map, of: Number, default: {} },
 
     paidAt: { type: Date },
 
-    // ✅ nuevo: por separado
     inventoryDoneProducts: { type: Boolean, default: false },
     inventoryDoneSupplies: { type: Boolean, default: false },
 
     inventoryMovements: {
       type: [
         {
-          product: String,     // nombre del platillo vendido
-          ingredient: String,  // si se descontó ingrediente por receta
-          qty: Number,         // negativo en consumo (ej. -2)
+          product: String,
+          ingredient: String,
+          qty: Number,
           at: Date,
         },
       ],
@@ -115,7 +114,7 @@ paymentIntentId: { type: String, trim: true, default: '', index: true },
         {
           itemId: { type: Schema.Types.ObjectId, ref: "InventoryItem" },
           itemName: String,
-          qty: Number, // negativo en consumo
+          qty: Number,
           at: Date,
         },
       ],
@@ -136,7 +135,12 @@ orderSchema.index({ tableLabel: 1, status: 1, createdAt: -1 })
 orderSchema.index({ paymentIntentId: 1 })
 orderSchema.index({ appUserId: 1, channel: 1, createdAt: -1 })
 
-export function OrderModel() {
+export function LocalOrderModel() {
+  const conn = getLocalConn()
+  return conn.models.Order ?? conn.model('Order', orderSchema)
+}
+
+export function AtlasOrderModel() {
   const conn = getAtlasConn()
   return conn.models.Order ?? conn.model('Order', orderSchema)
 }

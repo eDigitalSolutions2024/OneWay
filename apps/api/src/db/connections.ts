@@ -3,32 +3,49 @@ import mongoose from "mongoose";
 
 export let atlasConn: mongoose.Connection | null = null;
 
-
-export function initAtlas(uri?: string) {
+export async function initAtlas(uri?: string) {
   if (!uri) {
     console.log("⚠️ MONGO_URI_ATLAS no definido, Promos NO usarán Atlas");
     atlasConn = null;
     return null;
   }
 
-  atlasConn = mongoose.createConnection(uri);
+  try {
+    const conn = mongoose.createConnection(uri, {
+      serverSelectionTimeoutMS: 5000,
+    });
 
-  atlasConn.on("connected", () => console.log("✅ MongoDB (ATLAS) conectado"));
-  atlasConn.on("error", (e) => console.log("❌ ATLAS error:", e));
+    conn.on("connected", () => console.log("✅ MongoDB (ATLAS) conectado"));
+    conn.on("error", (e) => console.log("❌ ATLAS error:", e));
+    conn.on("disconnected", () => console.log("⚠️ ATLAS desconectado"));
 
-  return atlasConn;
+    await conn.asPromise();
+
+    atlasConn = conn;
+    return atlasConn;
+  } catch (e) {
+    console.log("⚠️ No se pudo conectar a Atlas");
+    atlasConn = null;
+    throw e;
+  }
 }
 
 export function getConnForPromos() {
-  return atlasConn ?? mongoose.connection;
+  if (atlasConn && atlasConn.readyState === 1) {
+    return atlasConn;
+  }
+  return mongoose.connection;
 }
+
 // ✅ conexión LOCAL (la principal)
 export function getLocalConn() {
   return mongoose.connection;
 }
 
-// ✅ NUEVO: OBLIGA Atlas (sin fallback)
+// ✅ OBLIGA Atlas conectado
 export function getAtlasConn() {
-  if (!atlasConn) throw new Error("ATLAS_CONN_NOT_INITIALIZED");
+  if (!atlasConn || atlasConn.readyState !== 1) {
+    throw new Error("ATLAS_CONN_NOT_AVAILABLE");
+  }
   return atlasConn;
 }

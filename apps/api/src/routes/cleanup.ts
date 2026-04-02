@@ -1,11 +1,11 @@
 // apps/api/src/routes/cleanup.ts
 import { Router } from 'express'
-import { OrderModel } from "../models/Order.js";
+import { LocalOrderModel } from "../models/Order.js";
 import { LocalTableModel } from '../models/Table.js'
 
 const r = Router()
 
-const getOrder = () => OrderModel()
+const getOrder = () => LocalOrderModel()
 const getTable = () => LocalTableModel()
 
 // 🔎 Lista órdenes abiertas

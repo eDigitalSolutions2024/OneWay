@@ -1,12 +1,12 @@
 // apps/api/src/routes/cashsessions.ts
 import { Router } from 'express'
 import CashSession from '../models/CashSession.js'
-import { OrderModel } from "../models/Order.js";
+import { LocalOrderModel } from "../models/Order.js";
 import { LocalTableModel } from '../models/Table.js'
 
 const router = Router()
 
-const getOrder = () => OrderModel()
+const getOrder = () => LocalOrderModel()
 const getTable = () => LocalTableModel()
 
 /** Normaliza número */

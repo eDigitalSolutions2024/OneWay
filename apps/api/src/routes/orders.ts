@@ -9,7 +9,7 @@ import { execFile } from 'child_process'
 import { consumeInventoryForOrder } from '../utils/inventory.js'
 import { consumeSuppliesForOrder } from '../utils/supplies.js'
 
-import {OrderModel} from '../models/Order.js'
+import { LocalOrderModel, AtlasOrderModel } from '../models/Order.js'
 import { LocalTableModel, AtlasTableModel } from '../models/Table.js'
 import ProductModel from '../models/Product.js'
 import { calcTotals } from '../utils/tax.js'
@@ -109,7 +109,8 @@ const farewellMsgs = [
 const r = Router()
 const ADMIN_KEY = 'London1213'
 
-const getOrder = () => OrderModel()
+const getLocalOrder = () => LocalOrderModel()
+const getAtlasOrder = () => AtlasOrderModel()
 const getLocalTable = () => LocalTableModel()
 const getAtlasTable = () => AtlasTableModel()
 
@@ -348,7 +349,7 @@ function measureCustomerTicketHeight(
 
 /* ===================  routes: admin void item =================== */
 r.post('/:id/void-item', async (req, res) => {
-  const Order = getOrder()
+   const Order = getLocalOrder()
 const Table = getLocalTable()
   try {
     const { index, password } = req.body || {}
@@ -759,7 +760,7 @@ async function buildKitchenTicket80mm(
 
 // GET /orders
 r.get('/', async (req, res) => {
-  const Order = getOrder()
+  const Order = getLocalOrder()
 const Table = getLocalTable()
   try {
     const { status, tableId } = req.query as { status?: string; tableId?: string }
@@ -809,7 +810,7 @@ console.log("[GET /orders] sample:", withTableName.map(o => ({
 
 // GET /orders/my/:userId
 r.get('/my/:userId', async (req, res) => {
-  const Order = getOrder()
+  const Order = getAtlasOrder()
 
   try {
     const { userId } = req.params
@@ -843,7 +844,7 @@ r.get('/my/:userId', async (req, res) => {
 
 // GET /orders/:id
 r.get('/:id', async (req, res) => {
-  const Order = getOrder()
+  const Order = getLocalOrder()
 const Table = getLocalTable()
   try {
     const o = await Order.findById(req.params.id)
@@ -857,7 +858,7 @@ const Table = getLocalTable()
 
 // POST /orders (create / add items)
 r.post('/', async (req, res) => {
-  const Order = getOrder()
+  const Order = getLocalOrder()
 const Table = getLocalTable()
   try {
     const { tableId, items, tipRate = 0, customerName, serviceType, generalNotes } = req.body || {}
@@ -1079,7 +1080,7 @@ if (!anyExtra) {
 // POST /orders/online
 // POST /orders/online
 r.post('/online', async (req, res) => {
-  const Order = getOrder()
+  const Order = getAtlasOrder()
   const Table = getAtlasTable()
 
   try {
@@ -1266,7 +1267,7 @@ console.log("[POS] finalCustomerName:", finalCustomerName);
 })
 /* ===================  enviar a cocina  =================== */
 r.post('/:id/send', async (req, res) => {
-  const Order = getOrder()
+  const Order = getLocalOrder()
 const Table = getLocalTable()
   try {
     let order = await Order.findById(req.params.id);
@@ -1369,7 +1370,7 @@ const Table = getLocalTable()
 
 /* ===================  imprimir cuenta sin cerrar  =================== */
 r.post('/:id/print', async (req, res) => {
-  const Order = getOrder()
+  const Order = getLocalOrder()
 const Table = getLocalTable()
   try {
     const order = await Order.findById(req.params.id)
@@ -1406,7 +1407,7 @@ const Table = getLocalTable()
 
 /* ===================  pagar  =================== */
 r.post('/:id/pay', async (req, res) => {
-  const Order = getOrder()
+  const Order = getLocalOrder()
 const Table = getLocalTable()
   try {
     const { payments = [], discount, loyaltyUserId } = req.body || {}
@@ -1548,7 +1549,7 @@ try {
 
 /* ===================  entregar pedido online  =================== */
 r.post('/:id/deliver', async (req, res) => {
-  const Order = getOrder()
+  const Order = getAtlasOrder()
   const Table = getLocalTable()
 
   try {

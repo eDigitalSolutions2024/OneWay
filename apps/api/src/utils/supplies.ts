@@ -1,6 +1,6 @@
 // apps/api/src/utils/supplies.ts
 import mongoose from "mongoose";
-import { OrderModel } from "../models/Order.js";
+import { LocalOrderModel } from "../models/Order.js";
 import Product from "../models/Product.js";
 import InventoryItem from "../models/InventoryItem.js";
 import InventoryMovement from "../models/InventoryMovement.js";
@@ -9,7 +9,7 @@ import InventoryMovement from "../models/InventoryMovement.js";
 
 
 export async function consumeSuppliesForOrder(orderId: string) {
-  const Order = OrderModel();
+  const Order = LocalOrderModel();
   const order = await Order.findById(orderId).lean();
   if (!order) return { ok: false, reason: "order-not-found" };
   if ((order as any).inventoryDoneSupplies) return { ok: true, skipped: true };

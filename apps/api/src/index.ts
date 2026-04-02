@@ -63,20 +63,30 @@ console.log("ENV POS_API_KEYS =", process.env.POS_API_KEYS);
 console.log("ENV POS_API_KEY  =", process.env.POS_API_KEY);
 
 
-if (!MONGO_URI_ATLAS?.startsWith("mongodb")) {
-  throw new Error("MONGO_URI_ATLAS inválido o faltante");
-}
-
 if (APP_MODE === "bridge") {
-  console.log("APP_MODE=bridge → solo ATLAS (puente promos)");
+  if (!MONGO_URI_ATLAS?.startsWith("mongodb")) {
+    throw new Error("MONGO_URI_ATLAS inválido o faltante en modo bridge");
+  }
+
+  console.log("APP_MODE=bridge → solo ATLAS");
   initAtlas(MONGO_URI_ATLAS);
 } else {
   mongoose
     .connect(MONGO_URI)
     .then(() => console.log("✅ MongoDB (LOCAL) conectado"))
-    .catch(console.error);
+    .catch((err) => {
+      console.error("❌ Error conectando Mongo local:", err);
+    });
 
-  initAtlas(MONGO_URI_ATLAS);
+  if (MONGO_URI_ATLAS?.startsWith("mongodb")) {
+    initAtlas(MONGO_URI_ATLAS)
+      .then(() => console.log("✅ Atlas conectado"))
+      .catch((err: any) => {
+        console.warn("⚠️ Atlas no disponible. POS seguirá en modo local.", err?.message || err);
+      });
+  } else {
+    console.warn("⚠️ MONGO_URI_ATLAS no configurado. POS seguirá en modo local.");
+  }
 }
 const api = express.Router();
 
