@@ -369,4 +369,36 @@ router.post('/cash-sessions/purge-ghost', async (req, res) => {
   }
 })
 
+
+// ---------------------------------------------------------------------------
+// Obtener corte por día
+// ---------------------------------------------------------------------------
+router.get('/by-day', async (req, res) => {
+  try {
+    const { day } = req.query;
+
+    if (!day) {
+      return res.status(400).json({ error: 'Falta parámetro day (YYYY-MM-DD)' });
+    }
+
+    // Rango del día completo
+    const start = new Date(`${day}T00:00:00.000Z`);
+    const end = new Date(`${day}T23:59:59.999Z`);
+
+    const sessions = await CashSession.find({
+      status: 'closed',
+      closedAt: { $gte: start, $lte: end },
+    }).sort({ closedAt: -1 });
+
+    if (!sessions.length) {
+      return res.json(null);
+    }
+
+    res.json(sessions);
+  } catch (err) {
+    console.error('GET /cash-sessions/by-day error:', err);
+    res.status(500).json({ error: 'by-day failed' });
+  }
+});
+
 export default router

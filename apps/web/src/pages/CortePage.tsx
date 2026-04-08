@@ -620,34 +620,45 @@ export default function CortePage() {
 
 
   async function reprintForDay(day: string) {
-    const sessAny = await getJSON<any>([
-      `${API}/cash-sessions/by-day?day=${day}`,
-      `${API}/cashSessions/by-day?day=${day}`,
-      `${API}/cash-sessions/byDay?day=${day}`,
-      `${API}/cashSessions/byDay?day=${day}`,
-      `${API}/cash-sessions/date/${day}`,
-      `${API}/cashSessions/date/${day}`,
-    ]);
+  console.log("[reprintForDay] day =", day);
+  console.log("[reprintForDay] API =", API);
 
-    if (!sessAny) {
-      alert("No encontré el corte de ese día.");
-      return;
-    }
+  const urls = [
+    `${API}/cash-sessions/by-day?day=${day}`,
+    `${API}/cashSessions/by-day?day=${day}`,
+    `${API}/cash-sessions/byDay?day=${day}`,
+    `${API}/cashSessions/byDay?day=${day}`,
+    `${API}/cash-sessions/date/${day}`,
+    `${API}/cashSessions/date/${day}`,
+  ];
 
-    let sess: CashSession | null = null;
-    if (Array.isArray(sessAny)) {
-      sess = (sessAny as CashSession[]).find((s) => s.status === "closed") || sessAny[0];
-    } else {
-      sess = sessAny as CashSession;
-    }
+  console.log("[reprintForDay] urls =", urls);
 
-    if (!sess?.totals) {
-      alert("El corte de ese día no tiene totales disponibles.");
-      return;
-    }
+  const sessAny = await getJSON<any>(urls);
 
-    printTicketFromSession(sess);
+  console.log("[reprintForDay] sessAny =", sessAny);
+
+  if (!sessAny) {
+    alert(`No encontré el corte de ese día: ${day}`);
+    return;
   }
+
+  let sess: CashSession | null = null;
+  if (Array.isArray(sessAny)) {
+    sess = (sessAny as CashSession[]).find((s) => s.status === "closed") || sessAny[0];
+  } else {
+    sess = sessAny as CashSession;
+  }
+
+  console.log("[reprintForDay] sess =", sess);
+
+  if (!sess?.totals) {
+    alert("El corte de ese día no tiene totales disponibles.");
+    return;
+  }
+
+  printTicketFromSession(sess);
+}
 
   const renderCol = (
     title: string,
