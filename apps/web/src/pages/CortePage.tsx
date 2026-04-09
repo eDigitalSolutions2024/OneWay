@@ -283,7 +283,7 @@ const [loadingTableSales, setLoadingTableSales] = useState(false);
 
 const [tableSalesFrom, setTableSalesFrom] = useState<string>(d2(startOfWeekSunday()));
 const [tableSalesTo, setTableSalesTo] = useState<string>(d2(endOfWeekFriday()));
-
+const [expandedMesaKeys, setExpandedMesaKeys] = useState<Record<string, boolean>>({});
   async function addExternal() {
     const body = {
       date: extNuevo.date || extDate,
@@ -556,6 +556,55 @@ function paymentsLabel(payments: TableSaleRow["payments"] = []) {
     .map((p) => `${p.method}: ${fmt(Number(p.amount) || 0)}`)
     .join(", ");
 }
+
+
+function mesaGroupKey(row: TableSaleRow) {
+  return `${row.day}__${row.tableName || row.table?.name || "Mesa"}`;
+}
+
+function toggleMesaGroup(key: string) {
+  setExpandedMesaKeys((prev) => ({
+    ...prev,
+    [key]: !prev[key],
+  }));
+}
+
+const groupedTableSales = useMemo(() => {
+  const map = new Map<
+    string,
+    {
+      key: string;
+      day: string;
+      tableName: string;
+      total: number;
+      rows: TableSaleRow[];
+    }
+  >();
+
+  for (const row of tableSales) {
+    const tableName = row.tableName || row.table?.name || "Mesa";
+    const key = `${row.day}__${tableName}`;
+
+    if (!map.has(key)) {
+      map.set(key, {
+        key,
+        day: row.day,
+        tableName,
+        total: 0,
+        rows: [],
+      });
+    }
+
+    const group = map.get(key)!;
+    group.rows.push(row);
+    group.total += Number(row.total) || 0;
+  }
+
+  return Array.from(map.values()).sort((a, b) => {
+    if (a.day !== b.day) return a.day.localeCompare(b.day);
+    return a.tableName.localeCompare(b.tableName, "es");
+  });
+}, [tableSales]);
 
 
   function printTicketFromSession(sess: CashSession) {
@@ -1179,50 +1228,75 @@ function paymentsLabel(payments: TableSaleRow["payments"] = []) {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-gray-600">
-                      <th className="py-2">Día</th>
-                      <th className="py-2">Mesa</th>
-                      <th className="py-2">Hora</th>
-                      <th className="py-2">Qué se vendió</th>
-                      <th className="py-2">Cómo se cobró</th>
-                      <th className="py-2 text-right">Total</th>
-                    </tr>
-                  </thead>
+  <tr className="text-left text-gray-600">
+    <th className="py-2">Día</th>
+    <th className="py-2">Mesa</th>
+    <th className="py-2">Movimientos</th>
+    <th className="py-2">Detalle</th>
+    <th className="py-2 text-right">Total del día</th>
+  </tr>
+</thead>
                   <tbody>
-                    {loadingTableSales && (
-                      <tr>
-                        <td colSpan={6} className="py-3">
-                          Cargando…
-                        </td>
-                      </tr>
-                    )}
+  {loadingTableSales && (
+    <tr>
+      <td colSpan={5} className="py-3 text-center text-gray-500">
+        Cargando...
+      </td>
+    </tr>
+  )}
 
-                    {!loadingTableSales && tableSales.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="py-3">
-                          Sin mesas para el rango.
-                        </td>
-                      </tr>
-                    )}
+  {!loadingTableSales && groupedTableSales.length === 0 && (
+    <tr>
+      <td colSpan={5} className="py-3 text-center text-gray-500">
+        Sin mesas para el rango.
+      </td>
+    </tr>
+  )}
 
-                    {!loadingTableSales &&
-                      tableSales.map((row) => (
-                        <tr key={row._id} className="border-t align-top">
-                          <td className="py-2">{dayLabel(row.day)}</td>
-                          <td className="py-2">{row.tableName || row.table?.name || "—"}</td>
-                          <td className="py-2">
-                            {row.closedAt
-                              ? new Date(row.closedAt).toLocaleTimeString()
-                              : row.openedAt
-                              ? new Date(row.openedAt).toLocaleTimeString()
-                              : "—"}
-                          </td>
-                          <td className="py-2">{itemsLabel(row.items)}</td>
-                          <td className="py-2">{paymentsLabel(row.payments)}</td>
-                          <td className="py-2 text-right font-semibold">{fmt(Number(row.total) || 0)}</td>
-                        </tr>
-                      ))}
-                  </tbody>
+  {!loadingTableSales &&
+    groupedTableSales.map((group) => {
+      const isOpen = !!expandedMesaKeys[group.key];
+
+      return (
+        <React.Fragment key={group.key}>
+          <tr
+            className="cursor-pointer border-t bg-gray-50 hover:bg-gray-100"
+            onClick={() => toggleMesaGroup(group.key)}
+          >
+            <td className="py-2 font-medium">{dayLabel(group.day)}</td>
+            <td className="py-2 font-medium">{group.tableName}</td>
+            <td className="py-2 text-sm text-gray-600">
+              {group.rows.length} venta{group.rows.length === 1 ? "" : "s"}
+            </td>
+            <td className="py-2 text-sm text-gray-600">
+              {isOpen ? "Ocultar detalle" : "Ver detalle"}
+            </td>
+            <td className="py-2 text-right font-semibold">{fmt(group.total)}</td>
+          </tr>
+
+          {isOpen &&
+            group.rows.map((row) => (
+              <tr key={row._id} className="border-t bg-white">
+                <td className="py-2 pl-6 text-sm text-gray-600">↳ {dayLabel(row.day)}</td>
+                <td className="py-2 pl-6 text-sm text-gray-600">{row.tableName || row.table?.name || "Mesa"}</td>
+                <td className="py-2 text-sm">
+                  {row.closedAt
+                    ? new Date(row.closedAt).toLocaleTimeString()
+                    : row.openedAt
+                    ? new Date(row.openedAt).toLocaleTimeString()
+                    : "—"}
+                </td>
+                <td className="py-2 text-sm">
+                  <div>{itemsLabel(row.items)}</div>
+                  <div className="text-xs text-gray-500">{paymentsLabel(row.payments)}</div>
+                </td>
+                <td className="py-2 text-right text-sm">{fmt(Number(row.total) || 0)}</td>
+              </tr>
+            ))}
+        </React.Fragment>
+      );
+    })}
+</tbody>
                 </table>
               </div>
             </div>
