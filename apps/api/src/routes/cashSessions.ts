@@ -381,9 +381,14 @@ router.get('/by-day', async (req, res) => {
       return res.status(400).json({ error: 'Falta parámetro day (YYYY-MM-DD)' });
     }
 
+const [y, m, d] = String(day).split('-').map(Number);
+
+const start = new Date(y, m - 1, d, 0, 0, 0, 0);
+const end = new Date(y, m - 1, d, 23, 59, 59, 999);
+
     // Rango del día completo
-    const start = new Date(`${day}T00:00:00.000Z`);
-    const end = new Date(`${day}T23:59:59.999Z`);
+    /*const start = new Date(`${day}T00:00:00.000Z`);
+    const end = new Date(`${day}T23:59:59.999Z`);*/
 
     const sessions = await CashSession.find({
       status: 'closed',
