@@ -11,20 +11,43 @@ type DailyRow = {
   transferencia: number;
 };
 
-const d2 = (d: Date) => d.toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
+type TableSaleRow = {
+  _id: string;
+  day: string; // YYYY-MM-DD
+  tableName?: string;
+  table?: { name?: string };
+  openedAt?: string;
+  closedAt?: string;
+  total: number;
+  items: {
+    name: string;
+    qty: number;
+    total?: number;
+  }[];
+  payments: {
+    method: string;
+    amount: number;
+  }[];
+};
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+const d2 = (d: Date) =>
+  `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; // YYYY-MM-DD local
 
 function startOfWeekSunday(d = new Date()) {
   const x = new Date(d);
-  const day = x.getUTCDay(); // 0 = domingo
-  x.setUTCDate(x.getUTCDate() - day);
-  x.setUTCHours(0, 0, 0, 0);
+  const day = x.getDay(); // 0 = domingo (LOCAL)
+  x.setDate(x.getDate() - day);
+  x.setHours(0, 0, 0, 0);
   return x;
 }
+
 function endOfWeekFriday(d = new Date()) {
   const s = startOfWeekSunday(d);
   const x = new Date(s);
-  x.setUTCDate(s.getUTCDate() + 5); // viernes
-  x.setUTCHours(23, 59, 59, 999);
+  x.setDate(s.getDate() + 5); // viernes
+  x.setHours(23, 59, 59, 999);
   return x;
 }
 
@@ -42,7 +65,7 @@ type ExternalExpense = {
   notes?: string;
 };
 
-const todayYMD = () => new Date().toISOString().slice(0, 10);
+const todayYMD = () => d2(new Date());
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:4000";
 
@@ -254,6 +277,13 @@ export default function CortePage() {
   const [daily, setDaily] = useState<DailyRow[]>([]);
   const [loadingDaily, setLoadingDaily] = useState(false);
 
+
+  const [tableSales, setTableSales] = useState<TableSaleRow[]>([]);
+const [loadingTableSales, setLoadingTableSales] = useState(false);
+
+const [tableSalesFrom, setTableSalesFrom] = useState<string>(d2(startOfWeekSunday()));
+const [tableSalesTo, setTableSalesTo] = useState<string>(d2(endOfWeekFriday()));
+
   async function addExternal() {
     const body = {
       date: extNuevo.date || extDate,
@@ -292,9 +322,31 @@ export default function CortePage() {
       setLoadingDaily(false);
     }
   }
-  useEffect(() => {
-    loadDaily();
-  }, [from, to]);
+
+
+  async function loadTableSales() {
+  if (!tableSalesFrom || !tableSalesTo) return;
+  setLoadingTableSales(true);
+  try {
+    const r = await fetch(`${API}/reports/table-sales?start=${tableSalesFrom}&end=${tableSalesTo}`);
+    const data: TableSaleRow[] = r.ok ? await r.json() : [];
+    setTableSales(Array.isArray(data) ? data : []);
+  } catch {
+    setTableSales([]);
+  } finally {
+    setLoadingTableSales(false);
+  }
+}
+
+
+
+useEffect(() => {
+  loadDaily();
+}, [from, to]);
+
+useEffect(() => {
+  loadTableSales();
+}, [tableSalesFrom, tableSalesTo]);
 
   // Cargar sesión abierta (si hay)
   useEffect(() => {
@@ -321,16 +373,17 @@ export default function CortePage() {
     setGastos([]);
   }
 
-  useEffect(() => {
-    const onRefresh = () => {
-      reloadSession();
-      loadDaily();
-      loadExternalExpenses();
-    };
+ useEffect(() => {
+  const onRefresh = () => {
+    reloadSession();
+    loadDaily();
+    loadTableSales();
+    loadExternalExpenses();
+  };
 
-    window.addEventListener("corte:refresh", onRefresh as any);
-    return () => window.removeEventListener("corte:refresh", onRefresh as any);
-  }, [extDate, from, to, current?._id]); // deps seguras
+  window.addEventListener("corte:refresh", onRefresh as any);
+  return () => window.removeEventListener("corte:refresh", onRefresh as any);
+}, [extDate, from, to, tableSalesFrom, tableSalesTo, current?._id]);
 
   useEffect(() => {
     if (!current) {
@@ -489,6 +542,22 @@ export default function CortePage() {
     return o?.tableName || o?.table?.name || (typeof o?.tableId === "string" ? `Mesa ${o.tableId.slice(-4)}` : "—");
   }
 
+
+  function itemsLabel(items: TableSaleRow["items"] = []) {
+  if (!items.length) return "—";
+  return items
+    .map((it) => `${Number(it.qty) || 0} ${it.name}`)
+    .join(", ");
+}
+
+function paymentsLabel(payments: TableSaleRow["payments"] = []) {
+  if (!payments.length) return "—";
+  return payments
+    .map((p) => `${p.method}: ${fmt(Number(p.amount) || 0)}`)
+    .join(", ");
+}
+
+
   function printTicketFromSession(sess: CashSession) {
     if (!sess?.totals) return;
     const w = window.open("", "PRINT", "height=600,width=420");
@@ -619,19 +688,22 @@ export default function CortePage() {
 
 
 
-  async function reprintForDay(day: string) {
+ async function reprintForDay(day: string) {
   console.log("[reprintForDay] day =", day);
   console.log("[reprintForDay] API =", API);
 
+  const safeDay = String(day || "").slice(0, 10);
+
   const urls = [
-    `${API}/cash-sessions/by-day?day=${day}`,
-    `${API}/cashSessions/by-day?day=${day}`,
-    `${API}/cash-sessions/byDay?day=${day}`,
-    `${API}/cashSessions/byDay?day=${day}`,
-    `${API}/cash-sessions/date/${day}`,
-    `${API}/cashSessions/date/${day}`,
+    `${API}/cash-sessions/by-day?day=${encodeURIComponent(safeDay)}`,
+    `${API}/cashSessions/by-day?day=${encodeURIComponent(safeDay)}`,
+    `${API}/cash-sessions/byDay?day=${encodeURIComponent(safeDay)}`,
+    `${API}/cashSessions/byDay?day=${encodeURIComponent(safeDay)}`,
+    `${API}/cash-sessions/date/${encodeURIComponent(safeDay)}`,
+    `${API}/cashSessions/date/${encodeURIComponent(safeDay)}`,
   ];
 
+  console.log("[reprintForDay] safeDay =", safeDay);
   console.log("[reprintForDay] urls =", urls);
 
   const sessAny = await getJSON<any>(urls);
@@ -639,7 +711,7 @@ export default function CortePage() {
   console.log("[reprintForDay] sessAny =", sessAny);
 
   if (!sessAny) {
-    alert(`No encontré el corte de ese día: ${day}`);
+    alert(`No encontré el corte de ese día: ${safeDay}`);
     return;
   }
 
@@ -1066,6 +1138,96 @@ export default function CortePage() {
                 )}
               </table>
             </div>
+
+
+                        <div className="mt-6 rounded-2xl bg-white p-4 shadow">
+              <h3 className="mb-1 text-lg font-semibold">Detalle de mesas por día</h3>
+              <div className="mb-3 text-xs text-gray-500">
+                Qué se vendió, cuánto se vendió y cómo se cobró por cada mesa
+              </div>
+
+              <div className="mb-3 flex flex-wrap items-end gap-3">
+  <div>
+    <label className="text-sm font-medium">De:</label>
+    <input
+      type="date"
+      value={tableSalesFrom}
+      onChange={(e) => setTableSalesFrom(e.target.value)}
+      className="ml-2 rounded border px-2 py-1"
+    />
+  </div>
+
+  <div>
+    <label className="text-sm font-medium">a:</label>
+    <input
+      type="date"
+      value={tableSalesTo}
+      onChange={(e) => setTableSalesTo(e.target.value)}
+      className="ml-2 rounded border px-2 py-1"
+    />
+  </div>
+
+  <button
+    type="button"
+    onClick={loadTableSales}
+    className="rounded bg-black px-4 py-2 font-semibold text-white hover:opacity-90"
+  >
+    Consultar
+  </button>
+</div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-gray-600">
+                      <th className="py-2">Día</th>
+                      <th className="py-2">Mesa</th>
+                      <th className="py-2">Hora</th>
+                      <th className="py-2">Qué se vendió</th>
+                      <th className="py-2">Cómo se cobró</th>
+                      <th className="py-2 text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loadingTableSales && (
+                      <tr>
+                        <td colSpan={6} className="py-3">
+                          Cargando…
+                        </td>
+                      </tr>
+                    )}
+
+                    {!loadingTableSales && tableSales.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-3">
+                          Sin mesas para el rango.
+                        </td>
+                      </tr>
+                    )}
+
+                    {!loadingTableSales &&
+                      tableSales.map((row) => (
+                        <tr key={row._id} className="border-t align-top">
+                          <td className="py-2">{dayLabel(row.day)}</td>
+                          <td className="py-2">{row.tableName || row.table?.name || "—"}</td>
+                          <td className="py-2">
+                            {row.closedAt
+                              ? new Date(row.closedAt).toLocaleTimeString()
+                              : row.openedAt
+                              ? new Date(row.openedAt).toLocaleTimeString()
+                              : "—"}
+                          </td>
+                          <td className="py-2">{itemsLabel(row.items)}</td>
+                          <td className="py-2">{paymentsLabel(row.payments)}</td>
+                          <td className="py-2 text-right font-semibold">{fmt(Number(row.total) || 0)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+
           </>
         )}
       </div>

@@ -256,6 +256,195 @@ r.get("/products", async (req, res) => {
   }
 });
 
+/**
+ * GET /reports/table-sales?start=YYYY-MM-DD&end=YYYY-MM-DD[&tz=America/Mexico_City]
+ * Detalle por mesa: qué se vendió, cuánto y cómo se cobró
+ */
+r.get("/table-sales", async (req, res) => {
+  const Order = LocalOrderModel();
+
+  try {
+    const { start, end, tz } = req.query as {
+      start?: string;
+      end?: string;
+      tz?: string;
+    };
+
+    if (!start || !end) {
+      return res.status(400).json({ error: "start y end son requeridos (YYYY-MM-DD)" });
+    }
+
+    const timezone = tz || "America/Mexico_City";
+
+    const rows = await Order.aggregate([
+      { $match: { status: "paid" } },
+
+      // Fecha segura de pago
+      {
+        $addFields: {
+          paidAtSafe: {
+            $ifNull: ["$paidAt", "$updatedAt"]
+          }
+        }
+      },
+
+      // Día local para evitar desfase
+      {
+        $addFields: {
+          dayStr: {
+            $dateToString: {
+              format: "%Y-%m-%d",
+              date: "$paidAtSafe",
+              timezone
+            }
+          }
+        }
+      },
+
+      // Filtro por rango
+      {
+        $match: {
+          dayStr: { $gte: start, $lte: end }
+        }
+      },
+
+      // Si no hay payments, crea uno sintético
+      {
+        $addFields: {
+          pays: {
+            $cond: [
+              { $gt: [{ $size: { $ifNull: ["$payments", []] } }, 0] },
+              "$payments",
+              [
+                {
+                  method: "Efectivo",
+                  amount: {
+                    $ifNull: ["$totals.grandTotal", "$totals.subtotal"]
+                  },
+                  paidAt: "$paidAtSafe"
+                }
+              ]
+            ]
+          }
+        }
+      },
+        {
+    $lookup: {
+      from: "tables",
+      localField: "tableId",
+      foreignField: "_id",
+      as: "tableDoc"
+    }
+  },
+
+      {
+        $project: {
+          _id: 1,
+          day: "$dayStr",
+
+          tableName: {
+  $cond: [
+    {
+      $gt: [
+        {
+          $strLenCP: {
+            $trim: { input: { $ifNull: ["$tableLabel", ""] } }
+          }
+        },
+        0
+      ]
+    },
+    { $trim: { input: "$tableLabel" } },
+    {
+      $ifNull: [
+        { $arrayElemAt: ["$tableDoc.name", 0] },
+        "Mesa"
+      ]
+    }
+  ]
+},
+
+          openedAt: "$createdAt",
+          closedAt: "$paidAtSafe",
+
+          total: {
+  $round: [
+    {
+      $sum: {
+        $map: {
+          input: "$pays",
+          as: "p",
+          in: {
+            $toDouble: {
+              $ifNull: ["$$p.amount", 0]
+            }
+          }
+        }
+      }
+    },
+    2
+  ]
+},
+
+          items: {
+            $map: {
+              input: { $ifNull: ["$items", []] },
+              as: "it",
+              in: {
+                name: {
+                  $ifNull: ["$$it.nameSnapshot", "Producto"]
+                },
+                qty: {
+                  $toDouble: {
+                    $ifNull: ["$$it.qty", 0]
+                  }
+                },
+                total: {
+                  $round: [
+                    {
+                      $toDouble: {
+                        $ifNull: ["$$it.lineTotal", 0]
+                      }
+                    },
+                    2
+                  ]
+                }
+              }
+            }
+          },
+
+          payments: {
+            $map: {
+              input: "$pays",
+              as: "p",
+              in: {
+                method: "$$p.method",
+                amount: {
+                  $round: [
+                    {
+                      $toDouble: {
+                        $ifNull: ["$$p.amount", 0]
+                      }
+                    },
+                    2
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+
+      { $sort: { day: 1, closedAt: 1, _id: 1 } }
+    ]);
+
+    res.json(rows);
+  } catch (e) {
+    console.error("GET /reports/table-sales error:", e);
+    res.status(500).json({ error: "report failed" });
+  }
+});
+
 
 
 export default r;
