@@ -2,6 +2,40 @@ import { Router } from "express";
 import { PromoModel } from "../models/Promo.js";
 import { requirePosKey } from "../middleware/posKey";
 
+
+async function notifyNewPromo(created: any) {
+  try {
+    const APP_API_URL = process.env.APP_API_URL || "https://app.londoncafejrz.com/api";
+    const INTERNAL_PUSH_KEY = process.env.INTERNAL_PUSH_KEY || "";
+
+    if (!INTERNAL_PUSH_KEY) {
+      console.log("⚠️ INTERNAL_PUSH_KEY no configurado, se omite push de promo");
+      return;
+    }
+
+    const res = await fetch(`${APP_API_URL}/internal/push/new-promo`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-internal-key": INTERNAL_PUSH_KEY,
+      },
+      body: JSON.stringify({
+        promoId: String(created?._id || ""),
+        title: created?.title || "Nueva promoción",
+        description: created?.description || "",
+        tag: created?.tag || "",
+        imageUrl: created?.imageUrl || "",
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    console.log("📣 notifyNewPromo status:", res.status, data);
+  } catch (err: any) {
+    console.error("❌ notifyNewPromo error:", err?.message || err);
+  }
+}
+
+
 const router = Router();
 
 /**
@@ -45,6 +79,10 @@ router.post("/", requirePosKey, async (req, res) => {
       active: active !== undefined ? Boolean(active) : true,
       startsAt: startsAt ? new Date(startsAt) : null,
       endsAt: endsAt ? new Date(endsAt) : null,
+    });
+
+    notifyNewPromo(created).catch((e: any) => {
+      console.error("❌ notifyNewPromo async:", e?.message || e);
     });
 
     res.json(created);
