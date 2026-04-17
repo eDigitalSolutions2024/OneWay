@@ -760,52 +760,68 @@ async function buildKitchenTicket80mm(
 
 // GET /orders
 r.get('/', async (req, res) => {
-  const Order = getLocalOrder()
-const Table = getLocalTable()
+  const LocalOrder = getLocalOrder();
+  const AtlasOrder = getAtlasOrder();
+  const LocalTable = getLocalTable();
+  const AtlasTable = getAtlasTable();
+
   try {
-    const { status, tableId } = req.query as { status?: string; tableId?: string }
-    const filter: any = {}
-    if (tableId) filter.tableId = tableId
-    if (status) {
-  filter.status =
-    status === 'open'
-      ? { $in: ['open', 'sent_to_kitchen', 'pending', 'preparing', 'ready'] }
-      : status
-}
+    const { status, tableId } = req.query as { status?: string; tableId?: string };
 
-    const orders = await Order.find(filter).sort({ createdAt: -1 }).lean()
-    const ids = [...new Set(orders.map(o => String(o.tableId)))]
+    const buildFilter = () => {
+      const filter: any = {};
+      if (tableId) filter.tableId = tableId;
+      if (status) {
+        filter.status =
+          status === 'open'
+            ? { $in: ['open', 'sent_to_kitchen', 'pending', 'preparing', 'ready'] }
+            : status;
+      }
+      return filter;
+    };
 
-    const tables = await Table.find(
-  { _id: { $in: ids } },
-  { name: 1, customerName: 1, serviceMode: 1, onlineOrder: 1 }
-).lean()
+    const filter = buildFilter();
 
-    const tmap = new Map(tables.map(t => [String(t._id), t.name]))
+    const [localOrders, atlasOrders] = await Promise.all([
+      LocalOrder.find(filter).sort({ createdAt: -1 }).lean(),
+      AtlasOrder.find(filter).sort({ createdAt: -1 }).lean(),
+    ]);
 
-   const withTableName = orders.map(o => ({
-  ...o,
-  tableName: tmap.get(String(o.tableId)) || `Mesa ${String(o.tableId).slice(-4)}`,
-  customerName:
-    o.customerName ||
-    (o as any).customer?.name ||
-    '',
-}))
+    const localTableIds = [...new Set(localOrders.map((o: any) => String(o.tableId)))].filter(Boolean);
+    const atlasTableIds = [...new Set(atlasOrders.map((o: any) => String(o.tableId)))].filter(Boolean);
 
-console.log("[GET /orders] sample:", withTableName.map(o => ({
-  _id: o._id,
-  customerName: o.customerName,
-  tableName: o.tableName,
-  source: o.source,
-  channel: o.channel
-})));
+    const [localTables, atlasTables] = await Promise.all([
+      LocalTable.find({ _id: { $in: localTableIds } }, { name: 1 }).lean(),
+      AtlasTable.find({ _id: { $in: atlasTableIds } }, { name: 1 }).lean(),
+    ]);
 
-    res.json(withTableName)
+    const localTmap = new Map(localTables.map((t: any) => [String(t._id), t.name]));
+    const atlasTmap = new Map(atlasTables.map((t: any) => [String(t._id), t.name]));
+
+    const localWithTable = localOrders.map((o: any) => ({
+      ...o,
+      dbSource: 'local',
+      tableName: localTmap.get(String(o.tableId)) || `Mesa ${String(o.tableId).slice(-4)}`,
+      customerName: o.customerName || o?.customer?.name || '',
+    }));
+
+    const atlasWithTable = atlasOrders.map((o: any) => ({
+      ...o,
+      dbSource: 'atlas',
+      tableName: atlasTmap.get(String(o.tableId)) || o.tableLabel || `Mesa ${String(o.tableId).slice(-4)}`,
+      customerName: o.customerName || o?.customer?.name || '',
+    }));
+
+    const orders = [...localWithTable, ...atlasWithTable].sort(
+      (a: any, b: any) => +new Date(b.createdAt) - +new Date(a.createdAt)
+    );
+
+    res.json(orders);
   } catch (err) {
-    console.error('GET /orders error:', err)
-    res.status(500).json({ error: 'Error fetching orders', details: (err as any)?.message })
+    console.error('GET /orders error:', err);
+    res.status(500).json({ error: 'Error fetching orders', details: (err as any)?.message });
   }
-})
+});
 
 
 // GET /orders/my/:userId
@@ -844,17 +860,26 @@ r.get('/my/:userId', async (req, res) => {
 
 // GET /orders/:id
 r.get('/:id', async (req, res) => {
-  const Order = getLocalOrder()
-const Table = getLocalTable()
+  const LocalOrder = getLocalOrder();
+  const AtlasOrder = getAtlasOrder();
+
   try {
-    const o = await Order.findById(req.params.id)
-    if (!o) return res.status(404).json({ error: 'Orden no encontrada' })
-    res.json(o)
+    let o = await LocalOrder.findById(req.params.id);
+    let dbSource = 'local';
+
+    if (!o) {
+      o = await AtlasOrder.findById(req.params.id);
+      dbSource = 'atlas';
+    }
+
+    if (!o) return res.status(404).json({ error: 'Orden no encontrada' });
+
+    res.json({ ...o.toObject(), dbSource });
   } catch (err) {
-    console.error('GET /orders/:id error:', err)
-    res.status(500).json({ error: 'Error fetching order', details: (err as any)?.message })
+    console.error('GET /orders/:id error:', err);
+    res.status(500).json({ error: 'Error fetching order', details: (err as any)?.message });
   }
-})
+});
 
 // POST /orders (create / add items)
 r.post('/', async (req, res) => {
@@ -1412,7 +1437,6 @@ const Table = getLocalTable()
   try {
     const { payments = [], discount, loyaltyUserId, buddyCoinsRedeemed = 0 } = req.body || {}
 
-
     const order = await Order.findById(req.params.id)
     if (!order) return res.status(404).json({ error: 'Orden no encontrada' })
 
@@ -1514,7 +1538,6 @@ const points = Math.floor(totalDue / 10)
 
     await order.save()
 
-
 // ✅ CANJEAR + ABONAR PUNTOS AL USUARIO VINCULADO (idempotente)
 try {
   if (loyaltyUser && loyaltyUserId && mongoose.isValidObjectId(loyaltyUserId)) {
@@ -1581,7 +1604,6 @@ try {
   console.error('[LOYALTY] No se pudieron aplicar BuddyCoins / puntos:', e?.message)
 }
 
-
     // Libera mesa
     if (order.tableId && mongoose.isValidObjectId(order.tableId)) {
       await Table.findByIdAndUpdate(order.tableId, { status: 'free', currentOrderId: null })
@@ -1615,6 +1637,7 @@ try {
     res.status(500).json({ error: 'Error paying order', details: (err as any)?.message })
   }
 })
+
 
 /* ===================  entregar pedido online  =================== */
 r.post('/:id/deliver', async (req, res) => {
