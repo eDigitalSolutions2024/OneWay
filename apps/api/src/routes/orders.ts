@@ -1575,7 +1575,7 @@ try {
           ? (loyaltyUser as any).pointsHistory
           : []
 
-        ;(loyaltyUser as any).pointsHistory.push({
+        ;(loyaltyUser as any).pointsHistory.push({/*un tema*/
           type: 'EARN',
           points,
           source: 'POS',
