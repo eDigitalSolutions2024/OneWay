@@ -1410,7 +1410,7 @@ r.post('/:id/pay', async (req, res) => {
   const Order = getLocalOrder()
 const Table = getLocalTable()
   try {
-    const { payments = [], discount, loyaltyUserId } = req.body || {}
+    const { payments = [], discount, loyaltyUserId, buddyCoinsRedeemed = 0 } = req.body || {}
 
 
     const order = await Order.findById(req.params.id)
@@ -1419,17 +1419,48 @@ const Table = getLocalTable()
     // Base: SUBTOTAL (sin propina)
     const subtotal = Number(order.totals?.subtotal ?? 0)
 
+    let loyaltyUser: any = null
+if (loyaltyUserId && mongoose.isValidObjectId(loyaltyUserId)) {
+  const UserModel = UserAtlas()
+  loyaltyUser = await UserModel.findById(loyaltyUserId)
+}
+
     // Descuento recibido (opcional)
-    const discRate = discount ? Number(discount.rate || 0) : 0
-    const discAmountReq = discount ? Number(discount.amount || 0) : 0
-    const calcAmount = +(subtotal * discRate).toFixed(2)
-    const discountAmount = discount
-      ? (discAmountReq > 0 ? discAmountReq : calcAmount)
-      : 0
+const discRate = discount ? Number(discount.rate || 0) : 0
+const discAmountReq = discount ? Number(discount.amount || 0) : 0
+const calcAmount = +(subtotal * discRate).toFixed(2)
+const discountAmount = discount
+  ? (discAmountReq > 0 ? discAmountReq : calcAmount)
+  : 0
 
-    const totalDue = Math.max(0, +(subtotal - discountAmount).toFixed(2))
+// subtotal después de descuento de empleado
+const subtotalAfterDiscount = Math.max(0, +(subtotal - discountAmount).toFixed(2))
 
-    // ✅ PUNTOS: total / 10
+// BuddyCoins: 200 = $100  =>  2 BC = $1
+const requestedBuddyCoins = Math.max(0, Math.floor(Number(buddyCoinsRedeemed || 0)))
+
+let appliedBuddyCoins = 0
+let buddyDiscountAmount = 0
+
+if (loyaltyUser && requestedBuddyCoins > 0) {
+  const availableBuddyCoins = Number(loyaltyUser.points || 0)
+  const maxBuddyCoinsByTotal = Math.floor(subtotalAfterDiscount * 2)
+
+  appliedBuddyCoins = Math.min(
+    requestedBuddyCoins,
+    availableBuddyCoins,
+    maxBuddyCoinsByTotal
+  )
+
+  buddyDiscountAmount = +(appliedBuddyCoins / 2).toFixed(2)
+}
+
+const totalDue = Math.max(
+  0,
+  +(subtotalAfterDiscount - buddyDiscountAmount).toFixed(2)
+)
+
+// ✅ PUNTOS: total final / 10
 const points = Math.floor(totalDue / 10)
 
     // Validación contra el neto
@@ -1468,48 +1499,86 @@ const points = Math.floor(totalDue / 10)
 
     // Guarda info de descuento y neto en totals (para corte)
     order.totals = {
-      ...(order.totals || {}),
-      discountAmount: discountAmount > 0 ? discountAmount : undefined,
-      discountRate: discountAmount > 0 ? discRate : undefined,
-      discountKind: discountAmount > 0 ? (discount?.kind || 'employee') : undefined,
-      discountName: discountAmount > 0 ? ((discount?.name || '').trim() || undefined) : undefined,
-      subtotalAfterDiscount: totalDue,   // neto útil para corte
-      finalPaidTotal: totalDue,          // alias por si tu reporte usa este campo
-    } as any
+  ...(order.totals || {}),
+  discountAmount: discountAmount > 0 ? discountAmount : undefined,
+  discountRate: discountAmount > 0 ? discRate : undefined,
+  discountKind: discountAmount > 0 ? (discount?.kind || 'employee') : undefined,
+  discountName: discountAmount > 0 ? ((discount?.name || '').trim() || undefined) : undefined,
+
+  subtotalAfterDiscount, // después del descuento empleado
+  buddyCoinsRedeemed: appliedBuddyCoins > 0 ? appliedBuddyCoins : undefined,
+  buddyDiscountAmount: buddyDiscountAmount > 0 ? buddyDiscountAmount : undefined,
+
+  finalPaidTotal: totalDue,
+} as any
 
     await order.save()
 
 
-    // ✅ ABONAR PUNTOS AL USUARIO VINCULADO (idempotente)
+// ✅ CANJEAR + ABONAR PUNTOS AL USUARIO VINCULADO (idempotente)
 try {
-  if (loyaltyUserId && mongoose.isValidObjectId(loyaltyUserId)) {
-    // evita doble abono si reintentan /pay
+  if (loyaltyUser && loyaltyUserId && mongoose.isValidObjectId(loyaltyUserId)) {
     const already = (order as any).loyalty?.awarded === true
-    if (!already && points > 0) {
 
-        const UserModel = UserAtlas() 
-        
-      const u = await UserModel.findById(loyaltyUserId)
-      if (u) {
-        // Ajusta estos campos según tu schema real
-        u.points = Number((u as any).points || 0) + points
-        ;(u as any).lifetimePoints = Number((u as any).lifetimePoints || 0) + points
-        await u.save()
+    if (!already) {
+      const currentPoints = Number((loyaltyUser as any).points || 0)
+      const currentLifetime = Number((loyaltyUser as any).lifetimePoints || 0)
 
-        // guarda evidencia en la orden para no duplicar
-        ;(order as any).loyalty = {
-          awarded: true,
-          userId: loyaltyUserId,
-          points,
-          awardedAt: new Date(),
-          baseTotal: totalDue,
-        }
-        await order.save()
+      const nextPoints =
+        currentPoints - appliedBuddyCoins + points
+
+      ;(loyaltyUser as any).points = Math.max(0, nextPoints)
+      ;(loyaltyUser as any).lifetimePoints = currentLifetime + points
+
+      // historial de canje
+      if (appliedBuddyCoins > 0) {
+        ;(loyaltyUser as any).pointsHistory = Array.isArray((loyaltyUser as any).pointsHistory)
+          ? (loyaltyUser as any).pointsHistory
+          : []
+
+        ;(loyaltyUser as any).pointsHistory.push({
+          type: 'REDEEM',
+          points: -appliedBuddyCoins,
+          source: 'POS',
+          ref: String(order._id),
+          note: `Canje en caja por $${buddyDiscountAmount.toFixed(2)}`,
+          createdAt: new Date(),
+        })
       }
+
+      // historial de abono
+      if (points > 0) {
+        ;(loyaltyUser as any).pointsHistory = Array.isArray((loyaltyUser as any).pointsHistory)
+          ? (loyaltyUser as any).pointsHistory
+          : []
+
+        ;(loyaltyUser as any).pointsHistory.push({
+          type: 'EARN',
+          points,
+          source: 'POS',
+          ref: String(order._id),
+          note: 'Compra en caja',
+          createdAt: new Date(),
+        })
+      }
+
+      await loyaltyUser.save()
+
+      ;(order as any).loyalty = {
+        awarded: true,
+        userId: loyaltyUserId,
+        pointsEarned: points,
+        buddyCoinsRedeemed: appliedBuddyCoins,
+        buddyDiscountAmount,
+        awardedAt: new Date(),
+        baseTotal: totalDue,
+      }
+
+      await order.save()
     }
   }
 } catch (e: any) {
-  console.error('[LOYALTY] No se pudieron abonar puntos:', e?.message)
+  console.error('[LOYALTY] No se pudieron aplicar BuddyCoins / puntos:', e?.message)
 }
 
 

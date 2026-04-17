@@ -311,31 +311,53 @@ function unlinkUser() {
 
   setLinkError("");
   setQrInput("");
+  setUseBuddyCoins(false);
+setBuddyCoinsToRedeem("");
 }
 
 
-function extractJwt(raw: string) {
+function extractQrValue(raw: string) {
   let s = String(raw || "").trim();
 
-  // quita espacios, enters, tabs
+  // limpiar espacios
   s = s.replace(/\s+/g, "");
 
-  // si viene URL-encoded (%3A %2F etc)
-  try { s = decodeURIComponent(s); } catch {}
+  // decode por si viene codificado
+  try {
+    s = decodeURIComponent(s);
+  } catch {}
 
-  // casos comunes: qr_token=..., qrToken=..., qr_token)... etc
-  const m =
-    s.match(/(?:qr_token|qrToken)[=:)]+([^&]+)/i) || // qr_token=JWT  / qr_token)JWT
-    s.match(/\b(eyJ[A-Za-z0-9_\-+\/?]+\.[A-Za-z0-9_\-+\/?]+\.[A-Za-z0-9_\-+\/?]+)\b/);
+  // ✅ formato correcto
+  if (s.startsWith("lc_user:")) return s;
 
-  return (m?.[1] || "").trim();
+  // 🔥 FORMATO ROTO DEL SCANNER (TU CASO)
+  if (s.startsWith("lc?user>")) {
+    return s.replace("lc?user>", "lc_user:");
+  }
+
+  // fallback: buscar dentro del string
+  const idx1 = s.indexOf("lc_user:");
+  if (idx1 >= 0) {
+    return s.slice(idx1).split("&")[0].trim();
+  }
+
+  const idx2 = s.indexOf("lc?user>");
+  if (idx2 >= 0) {
+    return s
+      .slice(idx2)
+      .split("&")[0]
+      .trim()
+      .replace("lc?user>", "lc_user:");
+  }
+
+  return "";
 }
 
 async function submitQrLink(tokenFromInput?: string) {
-  const token = extractJwt(tokenFromInput ?? qrInput);
+  const qrValue = extractQrValue(tokenFromInput ?? qrInput);
 
-  if (!token) {
-    setLinkError("No se detectó un QR válido (no encontré el JWT).");
+  if (!qrValue) {
+    setLinkError("No se detectó un QR válido.");
     requestAnimationFrame(() => qrRef.current?.focus());
     return;
   }
@@ -350,7 +372,7 @@ async function submitQrLink(tokenFromInput?: string) {
         "Content-Type": "application/json",
         "x-api-key": String(POS_API_KEY || ""),
       },
-      body: JSON.stringify({ qrToken: token }),
+      body: JSON.stringify({ qrToken: qrValue }),
     });
 
     const data = await r.json().catch(() => null);
@@ -372,8 +394,8 @@ async function submitQrLink(tokenFromInput?: string) {
     setQrInput("");
   } catch (e: any) {
     setLinkError(
-      e?.message === "QR_INVALID_OR_EXPIRED"
-        ? "QR inválido o expirado. Pídele al cliente que lo actualice."
+      e?.message === "QR_INVALID"
+        ? "QR inválido."
         : `No se pudo vincular: ${e?.message || "Error"}`
     );
     requestAnimationFrame(() => qrRef.current?.focus());
@@ -455,6 +477,12 @@ function ensureShiftOrWarn(): boolean {
     subtotal: 0,
     tax: 0,
   });
+
+
+  // BuddyCoins
+const [useBuddyCoins, setUseBuddyCoins] = useState(false);
+const [buddyCoinsToRedeem, setBuddyCoinsToRedeem] = useState<number | "">("");
+
 
   // 🔻 Descuento de empleado (solo afecta subtotal; propina aparte)
   const [discountKind, setDiscountKind] = useState<"none" | "emp10"| "emp20" | "emp25">("none");
@@ -723,8 +751,32 @@ const menuForUI = useMemo(() => {
     return +(Math.max(0, base - discountAmount)).toFixed(2);
   }, [payTotals.subtotal, discountAmount]);
 
-  const totalDue = discountedSubtotal; // sin propina
+  const availableBuddyCoins = Number(linkedUser?.points || 0);
 
+// máximo de coins que sí se pueden usar según el total actual
+const maxBuddyCoinsByTotal = Math.floor(discountedSubtotal * 2);
+
+// máximo real: lo que tiene el cliente vs lo que cubre el total
+const maxBuddyCoinsUsable = Math.max(
+  0,
+  Math.min(availableBuddyCoins, maxBuddyCoinsByTotal)
+);
+
+const safeBuddyCoinsToRedeem = useMemo(() => {
+  const raw = Number(buddyCoinsToRedeem || 0);
+  if (!useBuddyCoins) return 0;
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  return Math.min(Math.floor(raw), maxBuddyCoinsUsable);
+}, [buddyCoinsToRedeem, useBuddyCoins, maxBuddyCoinsUsable]);
+
+const buddyDiscountAmount = useMemo(() => {
+  return +(safeBuddyCoinsToRedeem / 2).toFixed(2); // 200 BC = $100
+}, [safeBuddyCoinsToRedeem]);
+
+const totalDue = useMemo(() => {
+  return +Math.max(0, discountedSubtotal - buddyDiscountAmount).toFixed(2);
+}, [discountedSubtotal, buddyDiscountAmount]);
+  
   const change = useMemo(() => {
     const cg = Number(cashGiven || 0);
     return Math.max(0, +(cg - totalDue).toFixed(2));
@@ -1198,12 +1250,20 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
 const loyaltyUserId = linkedUser?._id || null;
+const buddyCoinsRedeemed = useBuddyCoins ? safeBuddyCoinsToRedeem : 0;
 
-      const r = await fetch(`${API}/orders/${currentTable.currentOrderId}/pay`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ payments, discount, loyaltyUserId,}),
-      });
+const r = await fetch(`${API}/orders/${currentTable.currentOrderId}/pay`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    payments,
+    discount,
+    loyaltyUserId,
+    buddyCoinsRedeemed,
+  }),
+});
+
+
       const data = await r.json();
       if (!r.ok) {
         console.error(data);
@@ -1242,7 +1302,8 @@ setLinkOpen(false);
       setDiscountRate(0);
       setEmployeeName("");
       setCardAmount("");
-
+      setUseBuddyCoins(false);
+      setBuddyCoinsToRedeem("");
 
       setCurrentTable((prev) =>
         prev ? { ...prev, currentOrderId: undefined, status: "free" } : prev
@@ -1875,6 +1936,8 @@ setLinkOpen(false);
                         setTxPayer("");
                         setTxBank("");
                         setTxAmount("");
+                        setUseBuddyCoins(false);
+                        setBuddyCoinsToRedeem("");
                       } catch (e) {
                         console.error(e);
                       }
@@ -1962,6 +2025,69 @@ setLinkOpen(false);
                 <div className="text-right font-semibold">{money(discountedSubtotal)}</div>
               </div>
             </div>
+
+            {linkedUser && (
+  <div className="mb-4 rounded-xl border bg-gray-50 p-3">
+    <div className="mb-2 text-sm font-semibold">BuddyCoins</div>
+
+    <div className="mb-3 text-sm text-gray-700">
+      Disponibles: <span className="font-semibold">{availableBuddyCoins}</span>
+      {" • "}
+      Equivalen a: <span className="font-semibold">{money(availableBuddyCoins / 2)}</span>
+    </div>
+
+    <div className="flex flex-wrap items-center gap-3">
+      <label className="inline-flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={useBuddyCoins}
+          onChange={(e) => {
+            const checked = e.target.checked;
+            setUseBuddyCoins(checked);
+            if (!checked) setBuddyCoinsToRedeem("");
+          }}
+        />
+        <span>Usar BuddyCoins</span>
+      </label>
+
+      <input
+        type="number"
+        min={0}
+        step={1}
+        disabled={!useBuddyCoins || !linkedUser}
+        className="w-44 rounded-lg border p-2 text-sm disabled:opacity-50"
+        placeholder="Coins a usar"
+        value={buddyCoinsToRedeem}
+        onChange={(e) => {
+          const val = e.target.value === "" ? "" : Number(e.target.value);
+          setBuddyCoinsToRedeem(val);
+        }}
+      />
+
+      <button
+        type="button"
+        className="btn btn-ghost"
+        disabled={!useBuddyCoins || maxBuddyCoinsUsable <= 0}
+        onClick={() => setBuddyCoinsToRedeem(maxBuddyCoinsUsable)}
+      >
+        Usar máximo
+      </button>
+    </div>
+
+    <div className="mt-3 grid grid-cols-2 text-sm">
+      <div>Máximo usable</div>
+      <div className="text-right">{maxBuddyCoinsUsable} BC</div>
+
+      <div>- Descuento BuddyCoins</div>
+      <div className="text-right text-green-700">
+        - {money(buddyDiscountAmount)}
+      </div>
+
+      <div className="font-semibold">Total final</div>
+      <div className="text-right font-semibold">{money(totalDue)}</div>
+    </div>
+  </div>
+)}
 
             {/* Selector método */}
             <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-4">
@@ -2301,23 +2427,30 @@ setLinkOpen(false);
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="mb-2 text-lg font-semibold">Iniciar usuario</h3>
-            <p className="mb-4 text-sm text-gray-600">
-              Escanea el QR del cliente. El scanner lo pegará aquí automáticamente.
-            </p>
+<p className="mb-4 text-sm text-gray-600">
+  Escanea el QR del cliente. El scanner lo pegará aquí automáticamente.
+</p>
 
-            <label className="text-sm font-medium">QR Token</label>
-            <input
-              ref={qrRef}
-              className="mt-1 w-full rounded-lg border p-2 text-sm"
-              placeholder="(Escanea aquí...)"
-              value={qrInput}
-              onChange={(e) => setQrInput(e.target.value)}
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submitQrLink();
-              }}
-              disabled={linkLoading}
-            />
+<label className="text-sm font-medium">QR del cliente</label>
+<input
+  ref={qrRef}
+  className="mt-1 w-full rounded-lg border p-2 text-sm"
+  placeholder="(Escanea aquí)"
+  value={qrInput}
+  onChange={(e) => {
+  let v = e.target.value;
+
+  // 🔥 corregir en tiempo real lo que mete el scanner
+  v = v.replace(/^lc\?user>/, "lc_user:");
+
+  setQrInput(v);
+}}
+  autoFocus
+  onKeyDown={(e) => {
+    if (e.key === "Enter") submitQrLink();
+  }}
+  disabled={linkLoading}
+/>
 
             {linkError && <div className="mt-2 text-sm text-red-600">{linkError}</div>}
 
