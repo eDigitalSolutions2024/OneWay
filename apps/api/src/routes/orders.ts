@@ -9,8 +9,8 @@ import { execFile } from 'child_process'
 import { consumeInventoryForOrder } from '../utils/inventory.js'
 import { consumeSuppliesForOrder } from '../utils/supplies.js'
 
-import { LocalOrderModel, AtlasOrderModel } from '../models/Order.js'
-import { LocalTableModel, AtlasTableModel } from '../models/Table.js'
+import { LocalOrderModel } from '../models/Order.js'
+import { LocalTableModel } from '../models/Table.js'
 import ProductModel from '../models/Product.js'
 import { calcTotals } from '../utils/tax.js'
 import { UserAtlas } from '../models/UserAtlas.js'
@@ -81,7 +81,7 @@ async function sendDrawerPulse() {
 
 // ===== Helper: imprimir SIEMPRE en la impresora predeterminada =====
 async function printPDFDefault(pdfPath: string) {
-  const opts: any = { scale: 'fit' }
+  const opts: any = { scale: 'noscale' }
   if (process.platform === 'win32') opts.silent = true // sin diálogos
   await printer.print(pdfPath, opts) // <-- sin 'printer:' -> usa la predeterminada
   fs.unlink(pdfPath, () => {})
@@ -110,9 +110,9 @@ const r = Router()
 const ADMIN_KEY = 'London1213'
 
 const getLocalOrder = () => LocalOrderModel()
-const getAtlasOrder = () => AtlasOrderModel()
+const getAtlasOrder = () => LocalOrderModel()
 const getLocalTable = () => LocalTableModel()
-const getAtlasTable = () => AtlasTableModel()
+const getAtlasTable = () => LocalTableModel()
 
 function pickMilkType(selectedOptions: any) {
   const milk = String(selectedOptions?.milk || '').trim()
@@ -233,7 +233,7 @@ function measureCustomerTicketHeight(
 
   // header
   doc.font('Helvetica-Bold').fontSize(conf.titleFont)
-  y += doc.heightOfString('London Cafe POS', { width: W, align: 'center' })
+  y += doc.heightOfString('One Way POS', { width: W, align: 'center' })
   moveDown(0.08)
 
   doc.font('Helvetica').fontSize(conf.smallFont + 1)
@@ -386,8 +386,10 @@ async function buildCustomerTicket80mm(
   const mm = (n: number) => n * 2.83465
   const PAGE_W = mm(80)
   const PAGE_H = mm(350)             // alto fijo para evitar cortes
-  const MARGIN = mm(1)               // ⬅️ márgenes laterales mínimos (1 mm)
-  const W = PAGE_W - MARGIN * 2
+  const MARGIN_L = mm(1)             // ⬅️ margen izquierdo
+  const MARGIN_R = mm(8)             // ➡️ margen derecho
+  const MARGIN = MARGIN_L
+  const W = PAGE_W - MARGIN_L - MARGIN_R
 
   // Columnas: más espacio al importe para cifras grandes
   const COL_AMT_W = mm(30)
@@ -404,7 +406,7 @@ async function buildCustomerTicket80mm(
   const filePath = path.join(os.tmpdir(), `ticket-${order._id}-${Date.now()}.pdf`)
   const doc = new PDFDocument({
     size: [PAGE_W, PAGE_H],
-    margins: { top: mm(6), bottom: mm(10), left: MARGIN, right: MARGIN },
+    margins: { top: mm(6), bottom: mm(10), left: MARGIN_L, right: MARGIN_R },
     compress: true,
     bufferPages: false,
   })
@@ -419,7 +421,7 @@ async function buildCustomerTicket80mm(
 
   // Encabezado
   doc.font('Helvetica-Bold').fontSize(titleFont)
-    .text('London Cafe POS', MARGIN, undefined, { width: W, align: 'center' })
+    .text('One Way POS', MARGIN, undefined, { width: W, align: 'center' })
   doc.moveDown(0.06)
   doc.font('Helvetica').fontSize(smallFont + 1)
     .text('Gracias por su preferencia', MARGIN, undefined, { width: W, align: 'center' })
@@ -760,63 +762,35 @@ async function buildKitchenTicket80mm(
 
 // GET /orders
 r.get('/', async (req, res) => {
-  const LocalOrder = getLocalOrder();
-  const AtlasOrder = getAtlasOrder();
-  const LocalTable = getLocalTable();
-  const AtlasTable = getAtlasTable();
+  const Order = getLocalOrder();
+  const Table = getLocalTable();
 
   try {
     const { status, tableId } = req.query as { status?: string; tableId?: string };
 
-    const buildFilter = () => {
-      const filter: any = {};
-      if (tableId) filter.tableId = tableId;
-      if (status) {
-        filter.status =
-          status === 'open'
-            ? { $in: ['open', 'sent_to_kitchen', 'pending', 'preparing', 'ready'] }
-            : status;
-      }
-      return filter;
-    };
+    const filter: any = {};
+    if (tableId) filter.tableId = tableId;
+    if (status) {
+      filter.status =
+        status === 'open'
+          ? { $in: ['open', 'sent_to_kitchen', 'pending', 'preparing', 'ready'] }
+          : status;
+    }
 
-    const filter = buildFilter();
+    const orders = await Order.find(filter).sort({ createdAt: -1 }).lean();
 
-    const [localOrders, atlasOrders] = await Promise.all([
-      LocalOrder.find(filter).sort({ createdAt: -1 }).lean(),
-      AtlasOrder.find(filter).sort({ createdAt: -1 }).lean(),
-    ]);
+    const tableIds = [...new Set(orders.map((o: any) => String(o.tableId)))].filter(Boolean);
+    const tables = await Table.find({ _id: { $in: tableIds } }, { name: 1 }).lean();
+    const tmap = new Map(tables.map((t: any) => [String(t._id), t.name]));
 
-    const localTableIds = [...new Set(localOrders.map((o: any) => String(o.tableId)))].filter(Boolean);
-    const atlasTableIds = [...new Set(atlasOrders.map((o: any) => String(o.tableId)))].filter(Boolean);
-
-    const [localTables, atlasTables] = await Promise.all([
-      LocalTable.find({ _id: { $in: localTableIds } }, { name: 1 }).lean(),
-      AtlasTable.find({ _id: { $in: atlasTableIds } }, { name: 1 }).lean(),
-    ]);
-
-    const localTmap = new Map(localTables.map((t: any) => [String(t._id), t.name]));
-    const atlasTmap = new Map(atlasTables.map((t: any) => [String(t._id), t.name]));
-
-    const localWithTable = localOrders.map((o: any) => ({
+    const result = orders.map((o: any) => ({
       ...o,
       dbSource: 'local',
-      tableName: localTmap.get(String(o.tableId)) || `Mesa ${String(o.tableId).slice(-4)}`,
+      tableName: tmap.get(String(o.tableId)) || o.tableLabel || `Mesa ${String(o.tableId).slice(-4)}`,
       customerName: o.customerName || o?.customer?.name || '',
     }));
 
-    const atlasWithTable = atlasOrders.map((o: any) => ({
-      ...o,
-      dbSource: 'atlas',
-      tableName: atlasTmap.get(String(o.tableId)) || o.tableLabel || `Mesa ${String(o.tableId).slice(-4)}`,
-      customerName: o.customerName || o?.customer?.name || '',
-    }));
-
-    const orders = [...localWithTable, ...atlasWithTable].sort(
-      (a: any, b: any) => +new Date(b.createdAt) - +new Date(a.createdAt)
-    );
-
-    res.json(orders);
+    res.json(result);
   } catch (err) {
     console.error('GET /orders error:', err);
     res.status(500).json({ error: 'Error fetching orders', details: (err as any)?.message });
@@ -860,21 +834,14 @@ r.get('/my/:userId', async (req, res) => {
 
 // GET /orders/:id
 r.get('/:id', async (req, res) => {
-  const LocalOrder = getLocalOrder();
-  const AtlasOrder = getAtlasOrder();
+  const Order = getLocalOrder();
 
   try {
-    let o = await LocalOrder.findById(req.params.id);
-    let dbSource = 'local';
-
-    if (!o) {
-      o = await AtlasOrder.findById(req.params.id);
-      dbSource = 'atlas';
-    }
+    const o = await Order.findById(req.params.id);
 
     if (!o) return res.status(404).json({ error: 'Orden no encontrada' });
 
-    res.json({ ...o.toObject(), dbSource });
+    res.json({ ...o.toObject(), dbSource: 'local' });
   } catch (err) {
     console.error('GET /orders/:id error:', err);
     res.status(500).json({ error: 'Error fetching order', details: (err as any)?.message });

@@ -25,12 +25,12 @@ export default function Header({ value, onChange }: Props) {
         {/* Branding */}
         <div className="flex items-center gap-3">
           <img
-            src="/logo.png"
-            alt="LondonCafé"
-            className="h-9 w-9 rounded-full ring-1 ring-gray-200 shadow-sm"
+            src="/logo_OW.jpeg"
+            alt="One Way"
+            className="h-9 w-auto rounded-lg shadow-sm"
             loading="eager"
           />
-          <h1 className="text-xl font-extrabold tracking-tight">LondonCafé POS</h1>
+          <h1 className="text-xl font-extrabold tracking-tight">One Way POS</h1>
         </div>
 
         {/* Tabs píldora */}

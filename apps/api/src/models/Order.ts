@@ -140,7 +140,3 @@ export function LocalOrderModel() {
   return conn.models.Order ?? conn.model('Order', orderSchema)
 }
 
-export function AtlasOrderModel() {
-  const conn = getAtlasConn()
-  return conn.models.Order ?? conn.model('Order', orderSchema)
-}

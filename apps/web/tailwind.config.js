@@ -5,12 +5,12 @@ export default {
     extend: {
       colors: {
         brand: {
-          50:'#fff1f2',100:'#ffe4e6',200:'#fecdd3',300:'#fda4af',
-          400:'#fb7185',500:'#f43f5e',600:'#e11d48',700:'#be123c',
-          800:'#9f1239',900:'#881337'
+          50:'#eff4ff',100:'#dbe8fe',200:'#bfd3fe',300:'#93b4fc',
+          400:'#5a8ef8',500:'#1a5fd4',600:'#0449BF',700:'#02338f',
+          800:'#022570',900:'#011a57'
         },
-        ink: "#111218",      // <— agrega esto
-        beige: "#f7f3ef",    // opcional
+        ink: "#111218",
+        beige: "#f7f3ef",
       },
       boxShadow: {
         soft: '0 10px 30px rgba(0,0,0,0.08)',

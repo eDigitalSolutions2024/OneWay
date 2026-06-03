@@ -1,9 +1,9 @@
 {
-"name": "LondonCafe POS",
+"name": "One Way POS",
 "short_name": "POS",
 "start_url": "/",
 "display": "standalone",
 "background_color": "#ffffff",
-"theme_color": "#f43f5e",
+"theme_color": "#0449BF",
 "icons": []
 }

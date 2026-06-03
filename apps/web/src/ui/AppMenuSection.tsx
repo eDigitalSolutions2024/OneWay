@@ -651,7 +651,7 @@ if (!hasAny) patch.options = undefined;
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold">Menú App (Ordena y recoge)</h2>
-          <div className="text-sm text-gray-500">Este menú lo consumirá LondonBuddy.</div>
+          <div className="text-sm text-gray-500">Este menú lo consumirá One Way.</div>
         </div>
 
         <div className="flex gap-2">

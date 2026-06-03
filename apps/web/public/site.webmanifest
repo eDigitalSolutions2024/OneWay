@@ -1,6 +1,6 @@
 {
-  "name": "LondonCafé POS",
-  "short_name": "LondonCafé",
+  "name": "One Way POS",
+  "short_name": "One Way",
   "icons": [
     {
       "src": "/android-chrome-192x192.png",
@@ -13,7 +13,7 @@
       "type": "image/png"
     }
   ],
-  "theme_color": "#7c1f2a",
+  "theme_color": "#0449BF",
   "background_color": "#ffffff",
   "display": "standalone"
 }

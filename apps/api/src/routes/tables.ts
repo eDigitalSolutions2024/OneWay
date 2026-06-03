@@ -1,37 +1,16 @@
 import { Router } from 'express'
-import { LocalTableModel, AtlasTableModel } from '../models/Table.js'
+import { LocalTableModel } from '../models/Table.js'
 
 const r = Router()
 
 const getLocalTable = () => LocalTableModel()
-const getAtlasTable = () => AtlasTableModel()
 
 // GET /tables
 r.get('/', async (_req, res) => {
   try {
-    const LocalTable = getLocalTable()
-
-    const localTables = await LocalTable.find().sort({ name: 1 }).lean()
-
-    let atlasTables: any[] = []
-    try {
-      const AtlasTable = getAtlasTable()
-      atlasTables = await AtlasTable.find({ name: 'En línea', type: 'virtual' }).sort({ name: 1 }).lean()
-    } catch (err) {
-      console.warn('[TABLES] No se pudieron leer mesas de Atlas:', (err as any)?.message)
-    }
-
-    // unir sin duplicar por nombre
-    const seen = new Set<string>()
-    const merged = [...atlasTables, ...localTables].filter((t: any) => {
-      const key = String(t?.name || '').trim().toLowerCase()
-      if (!key) return false
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-
-    res.json(merged)
+    const Table = getLocalTable()
+    const tables = await Table.find().sort({ name: 1 }).lean()
+    res.json(tables)
   } catch (err) {
     console.error('Error fetching tables:', err)
     res.status(500).json({ error: 'Error fetching tables' })

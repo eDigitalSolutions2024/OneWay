@@ -657,7 +657,7 @@ const groupedTableSales = useMemo(() => {
         </style>
       </head>
       <body>
-        <h2>LondonCafé POS</h2>
+        <h2>One Way POS</h2>
         <h3>Corte de caja</h3>
         <p><b>Apertura:</b> ${new Date(sess.openedAt).toLocaleString()}<br/>
            <b>Cierre:</b> ${sess.closedAt ? new Date(sess.closedAt).toLocaleString() : "-"}</p>

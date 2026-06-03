@@ -2,7 +2,7 @@
 import "dotenv/config";
 import mongoose from "mongoose";
 import Product from "./models/Product.js";
-import Table from "./models/Table.js";
+import { LocalTableModel } from "./models/Table.js";
 
 const APP_MODE = (process.env.APP_MODE || "full").toLowerCase();
 const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/londoncafe";
@@ -21,6 +21,7 @@ const MONGO_URI = process.env.MONGO_URI || "mongodb://localhost:27017/londoncafe
     }
 
     await mongoose.connect(MONGO_URI);
+    const Table = LocalTableModel();
     console.log("✅ Conectado a MongoDB (LOCAL) para seeding");
 
     // -----------------------------
